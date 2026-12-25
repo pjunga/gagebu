@@ -2130,7 +2130,7 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
         </header>
 
         <main className="mx-auto max-w-[1440px] px-4 pb-8 pt-4 sm:px-7 sm:pt-5 xl:px-10">
-          <div className="mb-3 flex gap-2 lg:hidden">
+          <div className="mb-3 flex flex-wrap gap-2 lg:hidden">
             <LedgerSwitch ledger={ledger} onChange={changeLedger} />
             <button type="button" onClick={() => setBackupOpen(true)} className="min-h-11 shrink-0 rounded-xl border border-line px-3 text-xs text-body focus-visible:ring-2 focus-visible:ring-emerald-300">백업·복원</button>
           </div>
