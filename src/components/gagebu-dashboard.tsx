@@ -652,10 +652,6 @@ function EntryModal({
                   <input id="savings-institution" value={draft.institution} onChange={(event) => update("institution", event.target.value)} className={fieldClass} placeholder="예: 저축 은행" />
                 </div>
                 <div>
-                  <FieldLabel htmlFor="savings-account">상품·계좌</FieldLabel>
-                  <input id="savings-account" value={draft.account} onChange={(event) => update("account", event.target.value)} className={fieldClass} placeholder="예: 정기예금" />
-                </div>
-                <div>
                   <FieldLabel htmlFor="savings-maturity">만기일</FieldLabel>
                   <input id="savings-maturity" type="date" value={draft.maturityDate} onChange={(event) => update("maturityDate", event.target.value)} className={fieldClass} />
                 </div>
@@ -1679,7 +1675,7 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
           id,
           source: sourceOf(existingSaving),
           institution: draft.institution.trim() || "기관 미입력",
-          accountName: draft.account.trim() || draft.title.trim() || "예금·적금",
+          accountName: draft.title.trim(),
           assetType: draft.assetType,
           principal: amount,
           balance: draft.balance ? Number(draft.balance) : amount,

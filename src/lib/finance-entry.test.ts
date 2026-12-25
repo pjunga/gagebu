@@ -9,6 +9,12 @@ test("editing preserves zero amounts and the stock's currency", () => {
   assert.equal(recordToDraft({ id: "o", kind: "stock-order", title: "주식", date: "2026-09-01", amount: 420, currency: "USD", quantity: 2, unitPrice: 210 }).currency, "USD");
 });
 
+test("editing an account without a maturity date leaves it without one", () => {
+  const account = { id: "s", kind: "savings" as const, title: "가족 계", date: "2026-09-01", amount: 0 };
+  assert.equal(recordToDraft(account).maturityDate, "");
+  assert.equal(recordToDraft({ ...account, maturityDate: "2027-03-01" }).maturityDate, "2027-03-01");
+});
+
 test("reloading transactions preserves expense details and import metadata", async () => {
   const storage = createMemoryStorage();
   const repositories = createLocalRepositories(storage);

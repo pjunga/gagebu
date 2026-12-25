@@ -122,7 +122,8 @@ export const recordToDraft = (record: FinanceRecord): EntryDraft => ({
   source: record.source ?? "",
   institution: record.institution ?? "",
   account: record.account ?? "",
-  maturityDate: record.maturityDate ?? addMonths(record.date, 12),
+  // An account saved without a maturity date must not gain one from an edit.
+  maturityDate: record.maturityDate ?? (record.kind === "savings" ? "" : addMonths(record.date, 12)),
   assetType: record.assetType ?? "deposit",
   monthlyContribution: record.monthlyContribution !== undefined ? String(record.monthlyContribution) : "",
   balance: record.balance === undefined ? "" : String(record.balance),

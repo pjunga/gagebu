@@ -92,6 +92,23 @@ test("zero balance survives unchanged save and closing/reopening; foreign inputs
   expect((await stored(page, "stockOrders")).find(item => item.id === "usd")).toMatchObject({ currency: "USD", fee: 1.5, totalAmount: 420 });
 });
 
+test("예금·적금의 이름은 새로 쓸 때와 고칠 때 모두 입력한 대로 저장된다", async ({ page }) => {
+  await load(page);
+  const names = async () => (await stored(page, "savingsAccounts")).map(item => item.accountName).sort();
+  const save = async () => { await page.getByRole("button", { name: /^(내역|변경) 저장$/ }).click(); await expect(page.getByRole("dialog")).toHaveCount(0); };
+  await openAsset(page, "잔액 0 예금");
+  await page.getByRole("button", { name: "수정", exact: true }).click();
+  await page.getByLabel("내역 이름").fill("비상금 예금");
+  await save();
+  expect(await names()).toEqual(["비상금 예금"]);
+  await expect(assetList(page).getByRole("button", { name: /비상금 예금/ })).toBeVisible();
+  await page.getByRole("button", { name: "자산 추가", exact: true }).click();
+  await page.getByLabel("내역 이름").fill("여행 적금");
+  await page.locator("#entry-amount").fill("100000");
+  await save();
+  expect(await names()).toEqual(["비상금 예금", "여행 적금"]);
+});
+
 test("failed category rename retains names and draft, retry keeps links across tabs/reload", async ({ page, context }) => {
   await load(page);
   const second = await context.newPage(); await second.goto("/");
