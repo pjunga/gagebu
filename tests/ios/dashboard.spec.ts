@@ -12,6 +12,8 @@ const initial = (): BackupData => ({
     { id: "later", title: "다음 달 작업", category: "교수설계", dueDate: "2026-10-01", status: "planned" },
     { id: "soon", title: "가까운 마감 작업", category: "교수설계", dueDate: "2026-09-14", status: "in-progress" },
   ],
+  sharedTransactions: [],
+  sharedAssets: [],
 });
 
 test.beforeEach(async ({ page }) => {

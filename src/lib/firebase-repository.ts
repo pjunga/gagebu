@@ -27,6 +27,8 @@ import {
   type BaseEntity,
   type EntityByKind,
   type EntityKind,
+  type SharedAsset,
+  type SharedTransaction,
   type Transaction,
 } from "./domain";
 import {
@@ -51,6 +53,9 @@ const FIREBASE_BATCH_SIZE = 400;
 
 /** Firestore allows at most 30 values in an `in` filter. */
 const DOCUMENT_ID_QUERY_LIMIT = 30;
+
+/** The one ledger firestore.rules opens to every allowed account. */
+const SHARED_LEDGER_PATH = "households/main";
 
 /** How many id lookups run at once while preparing a batch. */
 const CONCURRENT_READS = 8;
@@ -150,6 +155,8 @@ export interface FirebaseRepositoryOptions<T extends BaseEntity> {
   normalize?: (item: T) => T;
   firestore?: Firestore;
   userId?: string;
+  /** Reads and writes the household's collection instead of this user's own. */
+  shared?: boolean;
 }
 
 export class FirebaseRepository<T extends BaseEntity>
@@ -171,7 +178,9 @@ export class FirebaseRepository<T extends BaseEntity>
   private async collectionForUser() {
     const firestore = this.options.firestore ?? ensureFirebase();
     const userId = this.options.userId ?? await getUserId();
-    return collection(firestore, "users", userId, this.collectionName);
+    return this.options.shared
+      ? collection(firestore, SHARED_LEDGER_PATH, this.collectionName)
+      : collection(firestore, "users", userId, this.collectionName);
   }
 
   async list(): Promise<T[]> {
@@ -447,7 +456,7 @@ export class FirebaseRepository<T extends BaseEntity>
     onReady?: () => void,
   ): Promise<Unsubscribe> {
     try {
-      if (this.kind === "transaction" && !this.options.firestore) {
+      if (this.kind === "transaction" && !this.options.shared && !this.options.firestore) {
         try {
           await migrateLegacyTransactionsToFirebase();
         } catch (error) {
@@ -631,6 +640,16 @@ export function createFirebaseRepositories(options: { firestore?: Firestore; use
     ...options,
     kind: "workCategory",
   });
+  const sharedTransactions = new FirebaseRepository<SharedTransaction>({
+    ...options,
+    kind: "transaction",
+    shared: true,
+  });
+  const sharedAssets = new FirebaseRepository<SharedAsset>({
+    ...options,
+    kind: "savingsAccount",
+    shared: true,
+  });
   return {
     async initializeWorkCategories() {
       await initializeFirebaseWorkCategories(options.firestore ?? ensureFirebase(), options.userId ?? await getUserId());
@@ -643,6 +662,8 @@ export function createFirebaseRepositories(options: { firestore?: Firestore; use
     stockOrders,
     workItems,
     workCategories,
+    sharedTransactions,
+    sharedAssets,
     savings: savingsAccounts,
     stocks: stockOrders,
     work: workItems,

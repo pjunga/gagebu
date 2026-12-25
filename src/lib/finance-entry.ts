@@ -1,5 +1,5 @@
-import type { SavingsAssetType } from "./domain";
-import { addMonths, localDate, type AssetStatus } from "./finance-display";
+import type { SavingsAssetType, SharedAsset, SharedTransaction, StockOrder } from "./domain";
+import { addMonths, localDate, savingsStatus, type AssetStatus } from "./finance-display";
 
 export type EntryKind =
   | "expense"
@@ -36,6 +36,9 @@ export type FinanceRecord = {
   ticker?: string;
   quantity?: number;
   unitPrice?: number;
+  /** Shared ledger only: the lump sum a 계 pays out, and who added the row. */
+  payoutAmount?: number;
+  recordedBy?: string;
 };
 
 export type EntryDraft = {
@@ -50,6 +53,7 @@ export type EntryDraft = {
   maturityDate: string;
   assetType: SavingsAssetType;
   monthlyContribution: string;
+  payoutAmount: string;
   balance: string;
   status: AssetStatus;
   note: string;
@@ -97,6 +101,7 @@ export const defaultDraft = (kind: EntryKind = "expense"): EntryDraft => ({
   maturityDate: addMonths(currentDate(), 12),
   assetType: "deposit",
   monthlyContribution: "",
+  payoutAmount: "",
   balance: "",
   status: "active",
   note: "",
@@ -122,9 +127,11 @@ export const recordToDraft = (record: FinanceRecord): EntryDraft => ({
   source: record.source ?? "",
   institution: record.institution ?? "",
   account: record.account ?? "",
-  maturityDate: record.maturityDate ?? addMonths(record.date, 12),
+  // An account saved without a maturity date must not gain one from an edit.
+  maturityDate: record.maturityDate ?? (record.kind === "savings" ? "" : addMonths(record.date, 12)),
   assetType: record.assetType ?? "deposit",
   monthlyContribution: record.monthlyContribution !== undefined ? String(record.monthlyContribution) : "",
+  payoutAmount: record.payoutAmount !== undefined ? String(record.payoutAmount) : "",
   balance: record.balance === undefined ? "" : String(record.balance),
   status: record.status ?? "active",
   note: record.note ?? "",
@@ -140,3 +147,69 @@ export const recordToDraft = (record: FinanceRecord): EntryDraft => ({
   quantity: record.quantity !== undefined ? String(record.quantity) : "",
   unitPrice: record.unitPrice !== undefined ? String(record.unitPrice) : "",
 });
+
+/**
+ * One list for both ledgers. The shared row types only add optional fields, so
+ * a personal record passes through with those left empty.
+ */
+export function toFinanceRecords(
+  transactions: SharedTransaction[],
+  accounts: SharedAsset[],
+  stockOrders: StockOrder[],
+  today: string,
+): FinanceRecord[] {
+  const transactionRecords = transactions.map((transaction): FinanceRecord => {
+    const incomeSource = transaction.incomeDetails?.source;
+    const kind: EntryKind = transaction.type === "expense" ? "expense" : incomeSource === "salary" ? "salary" : incomeSource === "side-income" ? "side-income" : "income";
+    return {
+      id: transaction.id,
+      kind,
+      title: transaction.memo,
+      amount: transaction.amount,
+      date: transaction.date,
+      category: transaction.category,
+      source: transaction.type === "expense" ? transaction.expenseDetails?.merchant : transaction.incomeDetails?.employer || transaction.incomeDetails?.payer || transaction.incomeDetails?.sourceName,
+      account: transaction.type === "expense" ? transaction.expenseDetails?.paymentMethod : transaction.incomeDetails?.paymentDate,
+      payMonth: transaction.incomeDetails?.month,
+      count: transaction.incomeDetails?.count,
+      netAmount: transaction.incomeDetails?.netAmount,
+      workItemId: transaction.workItemId ?? transaction.incomeDetails?.workItemId,
+      note: transaction.type === "expense" ? transaction.expenseDetails?.note : transaction.incomeDetails?.note,
+      recordedBy: transaction.recordedBy,
+    };
+  });
+  const accountRecords = accounts.map((account): FinanceRecord => ({
+    id: account.id,
+    kind: "savings",
+    title: account.accountName,
+    amount: account.balance ?? account.principal ?? 0,
+    date: account.startDate || account.createdAt?.slice(0, 10) || today,
+    institution: account.institution,
+    account: account.accountName,
+    maturityDate: account.maturityDate,
+    assetType: account.assetType,
+    monthlyContribution: account.monthlyContribution,
+    payoutAmount: account.payoutAmount,
+    principal: account.principal,
+    balance: account.balance,
+    status: savingsStatus(account, today),
+    note: account.memo,
+    recordedBy: account.recordedBy,
+  }));
+  const stockRecords = stockOrders.map((order): FinanceRecord => ({
+    id: order.id,
+    kind: "stock-order",
+    title: order.name || `${order.ticker} ${order.side === "buy" ? "매수" : "매도"}`,
+    amount: order.totalAmount,
+    date: order.orderDate,
+    institution: order.broker,
+    ticker: order.ticker,
+    side: order.side,
+    quantity: order.quantity,
+    unitPrice: order.unitPrice,
+    principalOrBalance: order.principalOrBalance,
+    currency: order.currency,
+    note: order.memo,
+  }));
+  return [...transactionRecords, ...accountRecords, ...stockRecords].sort((left, right) => right.date.localeCompare(left.date));
+}

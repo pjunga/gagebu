@@ -69,7 +69,8 @@ export interface Transaction extends BaseEntity {
 
 export type TransactionDraft = Omit<Transaction, "id"> & { id?: string };
 
-export type SavingsAssetType = "deposit" | "savings";
+/** 계 ("gye") is a rotating savings club; only the shared ledger offers it. */
+export type SavingsAssetType = "deposit" | "savings" | "gye";
 
 export interface SavingsAccount extends BaseEntity {
   institution: string;
@@ -92,6 +93,19 @@ export interface SavingsAccount extends BaseEntity {
 
 export type SavingsAccountDraft = Omit<SavingsAccount, "id"> & {
   id?: string;
+};
+
+/**
+ * A row of the ledger every allowed account reads and writes together. The
+ * name comes from the signed-in account, so either side can see who added it.
+ */
+type SharedRow = { recordedBy?: string };
+
+export type SharedTransaction = Transaction & SharedRow;
+
+export type SharedAsset = SavingsAccount & SharedRow & {
+  /** What a 계 pays out on its maturity date; balance is what was paid in. */
+  payoutAmount?: number;
 };
 
 export type StockOrderSide = "buy" | "sell";

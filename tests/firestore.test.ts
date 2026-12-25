@@ -89,7 +89,7 @@ test("restore inserts absent IDs without replacing concurrent or existing values
   assert.equal((await second.workItems.get(item.id))?.title, "현재 수정값");
 });
 
-test("all five backup collections round-trip through the real Firebase rules", async () => {
+test("every backup collection round-trips through the real Firebase rules", async () => {
   const source = createDemoRepositories("2026-09-12");
   await source.initializeWorkCategories();
   const backup = parseBackup(JSON.stringify(await exportBackup(source)));
@@ -99,6 +99,45 @@ test("all five backup collections round-trip through the real Firebase rules", a
   const exported = await exportBackup(target);
   for (const key of backupCollections) assert.deepEqual([...exported.data[key]].sort((a, b) => a.id.localeCompare(b.id)), [...backup.data[key]].sort((a, b) => a.id.localeCompare(b.id)));
   assert.equal((await restoreBackup(backup, target)).added, 0);
+});
+
+test("both allowed accounts share one ledger while their own records stay apart", async () => {
+  const mine = repositories();
+  const partnerDb = database("partner", "chihoyoon1217@gmail.com");
+  const theirs = repositories(partnerDb, "partner");
+  await mine.sharedTransactions.upsert({ id: "rent", type: "expense", category: "주거·관리비", amount: 700_000, memo: "월세", date: "2026-12-01", expenseDetails: { paymentMethod: "생활비 통장" }, recordedBy: "한 사람" });
+  const rent = await theirs.sharedTransactions.get("rent");
+  assert.equal(rent?.recordedBy, "한 사람");
+  await theirs.sharedTransactions.upsert({ ...rent!, amount: 750_000 });
+  const edited = await mine.sharedTransactions.get("rent");
+  assert.equal(edited?.amount, 750_000);
+  assert.equal(edited?.recordedBy, "한 사람");
+  await theirs.sharedAssets.upsert({ id: "gye", institution: "", accountName: "가족 계", assetType: "gye", balance: 2_400_000, monthlyContribution: 300_000, payoutAmount: 3_600_000, maturityDate: "2027-04-01" });
+  assert.equal((await mine.sharedAssets.get("gye"))?.payoutAmount, 3_600_000);
+  assert.deepEqual(await mine.transactions.list(), []);
+  await mine.transactions.upsert({ id: "own", type: "expense", category: "식비", amount: 1000, memo: "개인", date: "2026-12-01" });
+  await assertFails(getDoc(doc(partnerDb, "users/owner/transactions/own")));
+  await mine.sharedTransactions.remove("rent");
+  assert.equal(await theirs.sharedTransactions.get("rent"), null);
+});
+
+test("the shared ledger rejects unlisted accounts and records outside its shape", async () => {
+  const db = database(), stranger = database("stranger", "unlisted@example.com");
+  const asset = { id: "example", institution: "은행", accountName: "적금", assetType: "savings" };
+  const transaction = { id: "example", type: "income", category: "수입", amount: 1, memo: "생활비", date: "2026-12-01" };
+  await assertFails(getDocs(collection(stranger, "households/main/transactions")));
+  await assertFails(setDoc(doc(stranger, "households/main/savingsAccounts/example"), asset));
+  await assertFails(getDoc(doc(db, "households/other/transactions/example")));
+  for (const invalid of [{ ...asset, assetType: "deposit" }, { ...asset, payoutAmount: -1 }, { ...asset, extra: true }, { ...asset, id: "another" }]) {
+    await assertFails(setDoc(doc(db, "households/main/savingsAccounts/example"), invalid));
+  }
+  for (const invalid of [{ ...transaction, type: "수입" }, { ...transaction, amount: -1 }, { ...transaction, workItemId: "task" }]) {
+    await assertFails(setDoc(doc(db, "households/main/transactions/example"), invalid));
+  }
+  await setDoc(doc(db, "households/main/savingsAccounts/example"), asset);
+  await setDoc(doc(db, "households/main/transactions/example"), transaction);
+  // 계 is a shared-ledger type; the personal collection keeps refusing it.
+  await assertFails(setDoc(doc(db, "users/owner/savingsAccounts/example"), { ...asset, assetType: "gye" }));
 });
 
 test("rules reject another user's records, unauthorized accounts and unknown fields", async () => {

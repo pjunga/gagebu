@@ -3,6 +3,8 @@ import type {
   DomainEntity,
   EntityByKind,
   EntityKind,
+  SharedAsset,
+  SharedTransaction,
 } from "./domain";
 
 export type Unsubscribe = () => void;
@@ -61,6 +63,9 @@ export interface DomainRepositories {
   stockOrders: CollectionRepository<EntityByKind["stockOrder"]>;
   workItems: CollectionRepository<EntityByKind["workItem"]>;
   workCategories: CollectionRepository<EntityByKind["workCategory"]>;
+  /** One ledger for every allowed account; the collections above belong to one. */
+  sharedTransactions: CollectionRepository<SharedTransaction>;
+  sharedAssets: CollectionRepository<SharedAsset>;
   /** Short aliases for consumers that use the domain noun rather than the collection name. */
   savings: CollectionRepository<EntityByKind["savingsAccount"]>;
   stocks: CollectionRepository<EntityByKind["stockOrder"]>;

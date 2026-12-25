@@ -1,10 +1,12 @@
-import type { SavingsAccount, StockOrder, Transaction, WorkCategoryRecord, WorkItem } from "./domain";
+import type { SavingsAccount, SharedAsset, SharedTransaction, StockOrder, Transaction, WorkCategoryRecord, WorkItem } from "./domain";
 import { RepositoryError, type DomainRepositories } from "./repository-types";
 
-export const backupCollections = ["transactions", "savingsAccounts", "stockOrders", "workCategories", "workItems"] as const;
+export const backupCollections = ["transactions", "savingsAccounts", "stockOrders", "workCategories", "workItems", "sharedTransactions", "sharedAssets"] as const;
 export type BackupCollection = typeof backupCollections[number];
-export const backupLabels: Record<BackupCollection, string> = { transactions: "수입·지출", savingsAccounts: "예금·적금", stockOrders: "주식 주문", workCategories: "카테고리", workItems: "작업" };
-export type BackupData = { transactions: Transaction[]; savingsAccounts: SavingsAccount[]; stockOrders: StockOrder[]; workCategories: WorkCategoryRecord[]; workItems: WorkItem[] };
+export const backupLabels: Record<BackupCollection, string> = { transactions: "수입·지출", savingsAccounts: "예금·적금", stockOrders: "주식 주문", workCategories: "카테고리", workItems: "작업", sharedTransactions: "공동 수입·지출", sharedAssets: "공동 자산" };
+/** Version 1 files written before the shared ledger lack these; that means none. */
+const laterCollections: readonly BackupCollection[] = ["sharedTransactions", "sharedAssets"];
+export type BackupData = { transactions: Transaction[]; savingsAccounts: SavingsAccount[]; stockOrders: StockOrder[]; workCategories: WorkCategoryRecord[]; workItems: WorkItem[]; sharedTransactions: SharedTransaction[]; sharedAssets: SharedAsset[] };
 export type Backup = { format: "gagebu"; version: 1; exportedAt: string; data: BackupData };
 
 type Check = (value: unknown) => boolean;
@@ -32,13 +34,19 @@ const metadata = {
   createdAt: date, updatedAt: date, source: choice("manual", "legacy", "import"), fingerprint: text(256),
   import: shape({ sheet: text(100, true), row: number(100_000_000), column: text(20) }, ["sheet"]),
 };
+const transactionFields = { ...metadata, type: choice("income", "expense"), category: text(200), amount: money, memo: text(1000), date,
+  incomeDetails, expenseDetails: shape({ paymentMethod: text(200), merchant: text(200), note: text(1000) }),
+};
+const transactionRequired = ["id", "type", "category", "amount", "memo", "date"];
+const accountFields = { ...metadata, institution: text(200, true), accountName: text(200, true), assetType: choice("deposit", "savings"),
+  principal: money, balance: money, monthlyContribution: money, interestRate: number(100), interestAmount: money, startDate: date, maturityDate: date, closedAt: calendarDay, memo: text(1000),
+};
+const recordedBy = text(200, true);
 const checks: Record<BackupCollection, Check> = {
-  transactions: shape({ ...metadata, type: choice("income", "expense"), category: text(200), amount: money, memo: text(1000), date,
-    incomeDetails, workItemId: text(200, true), expenseDetails: shape({ paymentMethod: text(200), merchant: text(200), note: text(1000) }),
-  }, ["id", "type", "category", "amount", "memo", "date"]),
-  savingsAccounts: shape({ ...metadata, institution: text(200, true), accountName: text(200, true), assetType: choice("deposit", "savings"),
-    principal: money, balance: money, monthlyContribution: money, interestRate: number(100), interestAmount: money, startDate: date, maturityDate: date, closedAt: calendarDay, memo: text(1000),
-  }, ["id", "institution", "accountName"]),
+  transactions: shape({ ...transactionFields, workItemId: text(200, true) }, transactionRequired),
+  sharedTransactions: shape({ ...transactionFields, recordedBy }, transactionRequired),
+  savingsAccounts: shape(accountFields, ["id", "institution", "accountName"]),
+  sharedAssets: shape({ ...accountFields, institution: text(200), assetType: choice("savings", "gye"), payoutAmount: money, recordedBy }, ["id", "institution", "accountName", "assetType"]),
   stockOrders: shape({ ...metadata, broker: text(200), ticker: text(50, true), name: text(200), side: choice("buy", "sell"), quantity: money,
     unitPrice: money, totalAmount: money, principalOrBalance: money, orderDate: date, fee: money, currency: text(12), memo: text(1000),
   }, ["id", "ticker", "side", "quantity", "unitPrice", "totalAmount", "orderDate"]),
@@ -58,6 +66,7 @@ export function parseBackup(raw: string): Backup {
   }
   if (Object.keys(value.data).some(key => !backupCollections.includes(key as BackupCollection))) throw new Error("알 수 없는 종류의 기록이 포함되어 있습니다.");
   for (const key of backupCollections) {
+    if (laterCollections.includes(key)) value.data[key] ??= [];
     const records = value.data[key];
     if (!Array.isArray(records)) throw new Error(`${backupLabels[key]} 목록이 없습니다.`);
     const ids = new Set<string>();
@@ -106,6 +115,8 @@ export async function restoreBackup(backup: Backup, repositories: DomainReposito
     await insert(backup.data.savingsAccounts, items => repositories.savingsAccounts.insertMissing(items));
     await insert(backup.data.stockOrders, items => repositories.stockOrders.insertMissing(items));
     await insert(backup.data.workItems, items => repositories.workItems.insertMissing(items));
+    await insert(backup.data.sharedTransactions, items => repositories.sharedTransactions.insertMissing(items));
+    await insert(backup.data.sharedAssets, items => repositories.sharedAssets.insertMissing(items));
   } catch (cause) {
     added += cause instanceof RepositoryError ? cause.alreadySaved ?? 0 : 0;
     throw new RepositoryError(`복원을 완료하지 못했습니다. ${added}건은 추가되었습니다. 다시 시도하면 기존 기록은 건너뜁니다.`, { cause, alreadySaved: added });

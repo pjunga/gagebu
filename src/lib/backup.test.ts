@@ -7,7 +7,7 @@ import { defaultWorkCategories } from "./work-categories";
 
 const backup = (): Backup => ({ format: "gagebu", version: 1, exportedAt: "2026-09-12T00:00:00.000Z", data: { ...buildDemoData("2026-09-12"), workCategories: defaultWorkCategories() } });
 
-test("all five collections round-trip without changing fields; repeats preserve current edits", async () => {
+test("every collection round-trips without changing fields; repeats preserve current edits", async () => {
   const original = parseBackup(JSON.stringify(backup()));
   const memory = createMemoryStorage();
   const repositories = createLocalRepositories(memory);
@@ -31,6 +31,9 @@ test("invalid backups are rejected before any write", async () => {
     (value: Backup) => { value.data.stockOrders.push(value.data.stockOrders[0]); },
     (value: Backup) => { value.data.savingsAccounts[0].closedAt = "2026-02-30"; },
     (value: Backup) => { (value.data.savingsAccounts[0] as unknown as Record<string, unknown>).unknown = true; },
+    (value: Backup) => { value.data.savingsAccounts[0].assetType = "gye"; },
+    (value: Backup) => { value.data.sharedAssets[0].assetType = "deposit"; },
+    (value: Backup) => { value.data.sharedTransactions[0].workItemId = "task"; },
   ]) {
     const invalid = backup(); mutate(invalid);
     assert.throws(() => parseBackup(JSON.stringify(invalid)));
@@ -39,6 +42,20 @@ test("invalid backups are rejected before any write", async () => {
   assert.throws(() => parseBackup('{"format":"gagebu","version":2}'));
   assert.throws(() => parseBackup("invalid JSON"));
   for (const records of Object.values(await readBackupData(repositories))) assert.deepEqual(records, []);
+});
+
+test("a file written before the shared ledger restores as one without shared records", async () => {
+  const older = backup() as { data: Partial<Backup["data"]> };
+  delete older.data.sharedTransactions;
+  delete older.data.sharedAssets;
+  const parsed = parseBackup(JSON.stringify(older));
+  assert.deepEqual([parsed.data.sharedTransactions, parsed.data.sharedAssets], [[], []]);
+  const repositories = createLocalRepositories(createMemoryStorage());
+  assert.equal((await restoreBackup(parsed, repositories)).added, backupCollections.reduce((sum, key) => sum + parsed.data[key].length, 0));
+  // Any other missing collection still means the file is damaged.
+  const damaged = backup() as { data: Partial<Backup["data"]> };
+  delete damaged.data.transactions;
+  assert.throws(() => parseBackup(JSON.stringify(damaged)), /목록이 없습니다/);
 });
 
 test("a partial restore reports saved rows and retries without duplicates or overwrites", async () => {
