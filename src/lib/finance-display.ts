@@ -193,6 +193,13 @@ export function previousMonthOf(month: string): string {
   return `${String(previous.year).padStart(4, "0")}-${String(previous.month).padStart(2, "0")}`;
 }
 
+export function nextMonthOf(month: string): string {
+  const [year, monthNumber] = month.split("-").map(Number);
+  if (!Number.isInteger(year) || !Number.isInteger(monthNumber)) return month;
+  const next = monthNumber === 12 ? { year: year + 1, month: 1 } : { year, month: monthNumber + 1 };
+  return `${String(next.year).padStart(4, "0")}-${String(next.month).padStart(2, "0")}`;
+}
+
 /** Drops a category that only repeats the record's own kind label. */
 export function categorySubLabel(kindLabel: string, category?: string): string | undefined {
   const trimmed = category?.trim();

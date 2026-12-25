@@ -54,15 +54,12 @@ export function AuthAccountControls() {
   if (!user) return null;
 
   return (
-    // The frame belongs to the address beside the button. Below 2xl the address
-    // is hidden, so the frame would only draw a second border around the one
-    // control left inside it.
-    <div className="flex min-w-0 shrink-0 items-center gap-2 text-xs text-body 2xl:rounded-2xl 2xl:border 2xl:border-line 2xl:bg-card 2xl:px-2.5 2xl:py-1.5 2xl:backdrop-blur">
-      <span className="hidden max-w-40 truncate 2xl:inline">{user.email}</span>
+    <div className="flex min-w-0 shrink-0 items-center gap-2 text-sm text-body">
+      <span className="hidden max-w-40 truncate text-xs text-faint 2xl:inline">{user.email}</span>
       <button
         type="button"
         onClick={() => auth && void signOut(auth)}
-        className="inline-flex h-11 shrink-0 items-center rounded-2xl border border-line px-3 text-body transition hover:border-line-strong hover:bg-hover lg:h-10 2xl:h-auto 2xl:rounded-xl 2xl:px-2.5 2xl:py-1.5"
+        className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-card-strong px-4 text-body transition hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:min-h-10"
       >
         로그아웃
       </button>
@@ -222,40 +219,37 @@ export default function AuthGate({ children }: { children: ReactNode }) {
   const missingFirebase = !isFirebaseConfigured;
 
   return (
-    <main className="app-glow relative flex min-h-screen items-center justify-center bg-app px-5 text-ink">
-      <section className="pop-in relative z-10 w-full max-w-md rounded-3xl border border-line bg-card p-8 shadow-2xl shadow-black/10 backdrop-blur">
-        <div className="flex items-start justify-between gap-3">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-emerald-300">
-            Private access
-          </p>
+    <main className="relative flex min-h-screen items-center justify-center bg-app px-5 text-ink">
+      <section className="pop-in soft-card relative z-10 w-full max-w-md p-7 sm:p-8">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-3xl font-extrabold text-ink">가계부 ✿</h1>
           <ThemeToggle />
         </div>
-        <h1 className="mt-3 text-3xl font-semibold tracking-tight text-ink">내 가계부 ✿</h1>
         <p className="mt-3 text-sm leading-6 text-muted">
           등록된 Google 계정으로 로그인해야 가계부를 열 수 있습니다.
         </p>
 
         {state.status === "loading" || state.status === "checking" ? (
-          <div className="mt-8 h-12 animate-pulse rounded-2xl bg-hover" />
+          <div className="mt-8 h-12 animate-pulse rounded-full bg-hover" />
         ) : (
           <button
             type="button"
             disabled={signingIn || missingFirebase}
             onClick={() => void handleGoogleSignIn()}
-            className="mt-8 flex h-12 w-full items-center justify-center gap-3 rounded-2xl bg-[#ffffff] px-4 text-sm font-semibold text-[#1f2937] shadow-lg shadow-black/10 transition hover:-translate-y-0.5 hover:bg-[#f4f4f5] disabled:cursor-not-allowed disabled:opacity-50"
+            className="mt-8 flex h-12 w-full items-center justify-center gap-3 rounded-full bg-primary px-4 text-sm font-bold text-primary-ink transition hover:bg-primary-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50"
           >
-            <span aria-hidden="true" className="text-lg font-bold text-blue-600">G</span>
+            <span aria-hidden="true" className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-ink text-sm font-extrabold text-primary">G</span>
             {signingIn ? "로그인 중..." : "Google 계정으로 로그인"}
           </button>
         )}
 
         {missingFirebase && (
-          <p className="mt-4 rounded-2xl border border-amber-400/20 bg-amber-400/10 px-3 py-2.5 text-xs leading-5 text-amber-200">
+          <p className="mt-4 rounded-2xl bg-amber-400/20 px-4 py-3 text-xs leading-5 text-amber-200">
             Firebase 환경변수 설정이 필요합니다.
           </p>
         )}
         {state.status === "signed-out" && state.message && (
-          <p role="alert" className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-400/10 px-3 py-2.5 text-xs leading-5 text-rose-200">
+          <p role="alert" className="mt-4 rounded-2xl bg-rose-400/20 px-4 py-3 text-xs leading-5 text-rose-200">
             {state.message}
           </p>
         )}

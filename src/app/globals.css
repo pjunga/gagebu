@@ -5,141 +5,155 @@
  *
  * Every surface, border and text colour in the app is expressed through the
  * semantic names below (bg-card, border-line, text-muted, ...). Only these
- * variables change between the dark and light themes, so the components never
+ * variables change between the light and dark themes, so the components never
  * hard-code a palette value.
+ *
+ * The palette is named after what it borrows from: 복숭아 우유 for the ground,
+ * 팥 for ink and the main button, 버터 and 복숭아 for the two ledgers.
  */
 :root {
   color-scheme: dark;
 
-  --app: #14120f;
-  --app-glow-a: rgba(140, 166, 120, 0.16);
-  --app-glow-b: rgba(199, 160, 92, 0.12);
-  --app-glow-c: rgba(196, 130, 108, 0.1);
-  --surface: #1d1a16;
-  --surface-strong: #262119;
-  --card: rgba(255, 248, 236, 0.045);
-  --card-soft: rgba(255, 248, 236, 0.022);
-  --card-strong: rgba(255, 248, 236, 0.08);
-  --field: rgba(10, 8, 6, 0.5);
-  --hover: rgba(255, 248, 236, 0.075);
-  --scrim: rgba(16, 13, 10, 0.78);
-  --line: rgba(255, 244, 230, 0.1);
-  --line-strong: rgba(255, 244, 230, 0.18);
-  --ink: #f4efe6;
-  --body: #d8d0c3;
-  --muted: #a79c8c;
-  --faint: #7c7364;
-  --shadow-soft: 0 18px 40px -24px rgba(0, 0, 0, 0.9);
+  --app: #1f1718;
+  --surface: #2a2021;
+  --surface-strong: #342829;
+  --card: #2a2021;
+  --card-soft: rgba(255, 236, 224, 0.04);
+  --card-strong: rgba(255, 236, 224, 0.09);
+  --field: rgba(0, 0, 0, 0.22);
+  --hover: rgba(255, 236, 224, 0.07);
+  --scrim: rgba(15, 10, 10, 0.72);
+  --line: rgba(255, 232, 220, 0.09);
+  --line-strong: rgba(255, 232, 220, 0.17);
+  --ink: #fbefe7;
+  --body: #e2d2ca;
+  --muted: #b5a29b;
+  --faint: #978580;
+  --shadow-card: none;
+
+  /* The one filled button, and the ring every focused control shows. */
+  --primary: #ffe0a3;
+  --primary-strong: #ffd27f;
+  --primary-ink: #3a2a10;
+  --focus: #f2a65a;
+
+  /* Each ledger has its own colour, so a glance tells which one is open. */
+  --hero: #f3cc7a;
+  --hero-ink: #3a2a10;
 
   /*
-   * Sage / dusty blue / clay / ochre / mauve — one warm, low-chroma family.
-   * On the dark ground the 300-500 steps are the solid button fills, so they
-   * stay light enough to carry the dark ink of the matching 950 step.
+   * 쑥 / 하늘 / 산호 / 꿀 / 라벤더. In both themes 100-200 are text tones and
+   * 300-500 are pastel fills that carry the dark ink of the matching 950 step.
    */
-  --color-emerald-100: #e6efdc;
-  --color-emerald-200: #cfe0c0;
-  --color-emerald-300: #b8d2a5;
-  --color-emerald-400: #a6c690;
-  --color-emerald-500: #8fae78;
-  --color-sky-100: #e0ecf2;
-  --color-sky-200: #c6dbe6;
-  --color-sky-300: #a9c8d8;
-  --color-sky-400: #93b8cb;
-  --color-sky-500: #7ba0b4;
-  --color-rose-100: #f8e2da;
-  --color-rose-200: #eec8ba;
-  --color-rose-300: #e0ab97;
-  --color-rose-400: #d4947d;
-  --color-rose-500: #c07a61;
-  --color-amber-100: #f7ead0;
-  --color-amber-200: #eedaac;
-  --color-amber-300: #e3c489;
-  --color-amber-400: #d7b26c;
-  --color-amber-500: #c29a52;
-  --color-violet-100: #ece5f2;
-  --color-violet-200: #dbd0e4;
-  --color-violet-300: #c6b7d3;
-  --color-violet-400: #b2a1c2;
-  --color-violet-500: #9b88ad;
+  --color-emerald-100: #ddf1e2;
+  --color-emerald-200: #bfe3c9;
+  --color-emerald-300: #a5d6b3;
+  --color-emerald-400: #86c79a;
+  --color-emerald-500: #68b581;
+  --color-emerald-950: #12281a;
+  --color-sky-100: #d9ebf7;
+  --color-sky-200: #b9d9ee;
+  --color-sky-300: #9cc8e6;
+  --color-sky-400: #84b9dd;
+  --color-sky-500: #699fcb;
+  --color-sky-950: #0e2636;
+  --color-rose-100: #fbd9d6;
+  --color-rose-200: #f6b8b4;
+  --color-rose-300: #f29d99;
+  --color-rose-400: #ee8583;
+  --color-rose-500: #e36c6c;
+  --color-rose-950: #3a1014;
+  --color-amber-100: #fbebc4;
+  --color-amber-200: #f7da98;
+  --color-amber-300: #f3c96f;
+  --color-amber-400: #edb84c;
+  --color-amber-500: #dba233;
+  --color-amber-950: #33220a;
+  --color-violet-100: #eadff5;
+  --color-violet-200: #d6c3eb;
+  --color-violet-300: #c3aae0;
+  --color-violet-400: #b093d4;
+  --color-violet-500: #9a7cc4;
+  --color-violet-950: #24173a;
+
+  /* The few remaining neutral utilities (status chips). */
+  --color-slate-400: #b5a29b;
+  --color-slate-500: #978580;
+  --color-slate-950: #1f1718;
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
 
-  --app: #f1ece5;
-  --app-glow-a: rgba(140, 166, 120, 0.26);
-  --app-glow-b: rgba(207, 165, 87, 0.22);
-  --app-glow-c: rgba(192, 133, 113, 0.2);
-  --surface: #fcfaf7;
+  --app: #fcf0e7;
+  --surface: #fffaf6;
   --surface-strong: #ffffff;
-  --card: #fcfaf7;
-  --card-soft: rgba(252, 250, 247, 0.62);
-  --card-strong: #ffffff;
+  --card: #fffcfa;
+  --card-soft: rgba(122, 78, 60, 0.045);
+  --card-strong: rgba(122, 78, 60, 0.09);
   --field: #ffffff;
-  --hover: rgba(70, 55, 35, 0.06);
-  --scrim: rgba(46, 38, 28, 0.35);
-  --line: rgba(72, 56, 36, 0.12);
-  --line-strong: rgba(72, 56, 36, 0.2);
-  --ink: #2e2a23;
-  --body: #4e463b;
-  --muted: #6e6557;
-  --faint: #8e8577;
-  --shadow-soft: 0 18px 40px -26px rgba(72, 56, 36, 0.45);
+  --hover: rgba(122, 78, 60, 0.07);
+  --scrim: rgba(74, 50, 53, 0.36);
+  --line: rgba(122, 78, 60, 0.11);
+  --line-strong: rgba(122, 78, 60, 0.2);
+  --ink: #3b2b2d;
+  --body: #55413f;
+  --muted: #7a6462;
+  --faint: #856d6a;
+  --shadow-card: 0 1px 0 rgba(122, 78, 60, 0.04), 0 16px 32px -24px rgba(122, 78, 60, 0.4);
 
-  /*
-   * Same five hues, remapped for a pale background:
-   *   100/200 - text on a tinted fill (needs to be dark)
-   *   400     - solid button fill, 300 is its lighter hover step
-   *   950     - the ink printed on those solid fills (ivory here, dark in the
-   *             dark theme where the fills themselves are light)
-   */
-  --color-emerald-100: #24301a;
-  --color-emerald-200: #3b5230;
-  --color-emerald-300: #5b7a46;
-  --color-emerald-400: #4a6538;
-  --color-emerald-500: #3e5630;
-  --color-emerald-950: #f6f3ea;
-  --color-sky-100: #1b2b34;
-  --color-sky-200: #2f4b58;
-  --color-sky-300: #4c7183;
-  --color-sky-400: #3f6070;
-  --color-sky-500: #33505e;
-  --color-sky-950: #f2f5f6;
-  --color-rose-100: #3a1710;
-  --color-rose-200: #7a3e2c;
-  --color-rose-300: #a3614a;
-  --color-rose-400: #8f4f38;
-  --color-rose-500: #7a4029;
-  --color-rose-950: #f9f2ee;
-  --color-amber-100: #38270a;
-  --color-amber-200: #6f5116;
-  --color-amber-300: #9a7526;
-  --color-amber-400: #866420;
-  --color-amber-500: #6f521a;
-  --color-amber-950: #f9f5ea;
-  --color-violet-100: #241a2e;
-  --color-violet-200: #4e3f5e;
-  --color-violet-300: #7a6690;
-  --color-violet-400: #665478;
-  --color-violet-500: #554565;
-  --color-violet-950: #f5f2f7;
-  --color-slate-400: #7b7266;
-  --color-slate-500: #6b6357;
-  --color-slate-950: #f6f3ec;
+  --primary: #4a3336;
+  --primary-strong: #382527;
+  --primary-ink: #fff6ec;
+  --focus: #e08a3c;
+
+  --hero: #ffde9b;
+  --hero-ink: #4a3210;
+
+  --color-emerald-100: #1f4a31;
+  --color-emerald-200: #2f6b47;
+  --color-emerald-300: #9bd0ab;
+  --color-emerald-400: #7cc193;
+  --color-emerald-500: #5fae7b;
+  --color-emerald-950: #143222;
+  --color-sky-100: #1d4560;
+  --color-sky-200: #2e6187;
+  --color-sky-300: #a9cfea;
+  --color-sky-400: #8cbde0;
+  --color-sky-500: #6aa6d1;
+  --color-sky-950: #0f2a3d;
+  --color-rose-100: #7c1f2c;
+  --color-rose-200: #b23a48;
+  --color-rose-300: #f6a9a6;
+  --color-rose-400: #f28482;
+  --color-rose-500: #e96a6a;
+  --color-rose-950: #4a1018;
+  --color-amber-100: #5f3f06;
+  --color-amber-200: #8a5c0b;
+  --color-amber-300: #fad58a;
+  --color-amber-400: #f6c25b;
+  --color-amber-500: #ebaa2e;
+  --color-amber-950: #3d2803;
+  --color-violet-100: #47305f;
+  --color-violet-200: #6b4a8c;
+  --color-violet-300: #d3bdea;
+  --color-violet-400: #bfa2df;
+  --color-violet-500: #a784cf;
+  --color-violet-950: #2a1a3d;
+  --color-slate-400: #856d6a;
+  --color-slate-500: #7a6462;
+  --color-slate-950: #2a1d1e;
 }
 
-/* Ink printed on the light solid fills of the dark theme. */
-:root {
-  --color-emerald-950: #16200e;
-  --color-sky-950: #101d24;
-  --color-rose-950: #2a1009;
-  --color-amber-950: #2a1e08;
-  --color-violet-950: #1d1524;
+/* The shared ledger swaps 버터 for 복숭아. */
+[data-ledger="shared"] {
+  --hero: #f0b6a0;
+  --hero-ink: #4a2015;
+}
 
-  /* The few remaining neutral utilities (status chips, button ink). */
-  --color-slate-400: #a99e8e;
-  --color-slate-500: #8a8073;
-  --color-slate-950: #191510;
+:root[data-theme="light"] [data-ledger="shared"] {
+  --hero: #ffcdba;
+  --hero-ink: #5a2a1e;
 }
 
 @theme inline {
@@ -158,10 +172,17 @@
   --color-body: var(--body);
   --color-muted: var(--muted);
   --color-faint: var(--faint);
+  --color-primary: var(--primary);
+  --color-primary-strong: var(--primary-strong);
+  --color-primary-ink: var(--primary-ink);
+  --color-focus: var(--focus);
+  --color-hero: var(--hero);
+  --color-hero-ink: var(--hero-ink);
 
-  --font-sans: -apple-system, BlinkMacSystemFont, "Pretendard Variable",
-    Pretendard, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI", system-ui,
-    sans-serif;
+  /* 나눔스퀘어라운드 ships Regular, Bold and ExtraBold; see layout.tsx. */
+  --font-sans: "나눔스퀘어라운드", "NanumSquareRound", -apple-system,
+    BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Segoe UI",
+    system-ui, sans-serif;
   --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
 }
 
@@ -170,14 +191,31 @@ body {
   color: var(--body);
   font-family: var(--font-sans);
   min-width: 320px;
-  letter-spacing: -0.01em;
+  /* viewport-fit=cover runs the page under a landscape notch. */
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  /* The font has no 500 or 600; a faked bold would smear its round strokes. */
+  font-synthesis: none;
 }
 
-button,
-input,
-select,
-textarea {
-  font: inherit;
+/* iOS zooms the whole page when a focused field's text is under 16px. Left
+   unlayered so it outranks a size utility on the field. */
+@media (max-width: 1023px) {
+  input,
+  select,
+  textarea {
+    font-size: 1rem;
+  }
+}
+
+/* The amount fields carry their own unit; the browser's steppers only crowd it. */
+input[type="number"] {
+  appearance: textfield;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
 }
 
 button:disabled {
@@ -210,25 +248,11 @@ input[type="month"] {
   background-color: var(--muted);
 }
 
-/* Cards float a little in the light theme; the dark theme keeps them flat. */
-:root[data-theme="light"] .bg-card,
-:root[data-theme="light"] .bg-card-strong,
-:root[data-theme="light"] .bg-surface {
-  box-shadow: 0 10px 30px -24px rgba(76, 55, 110, 0.55);
-}
-
-/* Soft pastel glow behind the whole workspace. */
-.app-glow::before {
-  content: "";
-  position: fixed;
-  inset: -20% -10% auto -10%;
-  height: 70vh;
-  pointer-events: none;
-  z-index: 0;
-  background:
-    radial-gradient(38rem 24rem at 12% 0%, var(--app-glow-a), transparent 70%),
-    radial-gradient(34rem 22rem at 78% 6%, var(--app-glow-b), transparent 70%),
-    radial-gradient(26rem 18rem at 48% 18%, var(--app-glow-c), transparent 72%);
+/* The one container shape: a soft card that sits on the ground without a border. */
+.soft-card {
+  border-radius: 28px;
+  background: var(--card);
+  box-shadow: var(--shadow-card);
 }
 
 @media (prefers-reduced-motion: no-preference) {
