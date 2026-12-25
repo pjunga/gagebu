@@ -23,6 +23,7 @@ import {
   categorySubLabel,
   formatMoney,
   isAssetInYear,
+  nextMonthOf,
   previousMonthOf,
   relativeDay,
   totalByCurrency,
@@ -82,20 +83,11 @@ const entryIcons: Record<EntryKind, IconName> = {
 
 const entryTones: Record<EntryKind, string> = {
   expense: "rose",
-  income: "violet",
+  income: "emerald",
   salary: "emerald",
   "side-income": "amber",
   savings: "sky",
   "stock-order": "violet",
-};
-
-const entrySelectedBorders: Record<EntryKind, string> = {
-  expense: "border-rose-400/60",
-  income: "border-violet-400/60",
-  salary: "border-emerald-400/60",
-  "side-income": "border-amber-400/60",
-  savings: "border-sky-400/60",
-  "stock-order": "border-violet-400/60",
 };
 
 type EntryOption = { kind: EntryKind; label: string; icon: IconName; assetType?: SavingsAssetType };
@@ -135,6 +127,21 @@ const compactCurrency = (value: number) => {
   return currency(value);
 };
 
+/** "12월 25일 금요일": the heading over one day's rows. */
+const dayText = (value: string) => {
+  const date = new Date(`${value}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("ko-KR", { month: "long", day: "numeric", weekday: "long" });
+};
+
+const demoNotice = "데모 화면이에요. 새로고침하면 처음으로 돌아가요.";
+
+const pillButton = "inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full px-4 text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:min-h-10";
+/** The one filled button on a screen. */
+const primaryButton = `${pillButton} bg-primary font-bold text-primary-ink hover:bg-primary-strong`;
+const quietButton = `${pillButton} bg-card-strong text-body hover:bg-hover`;
+
 const dateText = (value?: string) => {
   if (!value) return "날짜 없음";
   const date = new Date(`${value}T00:00:00`);
@@ -158,23 +165,24 @@ const monthText = (value: string) => {
 const shortMonth = (value: string) =>
   /^\d{4}-\d{2}$/.test(value) ? `${Number(value.slice(5, 7))}월` : monthText(value);
 
+/** These records keep the day the money arrived where an expense keeps how it was paid. */
+const incomeKinds: EntryKind[] = ["income", "salary", "side-income"];
+
+const taskTones: Partial<Record<WorkStatus, string>> = {
+  planned: "amber",
+  "in-progress": "sky",
+  sent: "violet",
+  paid: "emerald",
+  cancelled: "rose",
+};
+
 function toneClasses(tone: string, soft = false) {
   const map: Record<string, string> = {
-    rose: soft
-      ? "bg-rose-500/12 text-rose-200 ring-1 ring-inset ring-rose-400/25"
-      : "bg-rose-400 text-rose-950",
-    emerald: soft
-      ? "bg-emerald-500/12 text-emerald-200 ring-1 ring-inset ring-emerald-400/25"
-      : "bg-emerald-400 text-emerald-950",
-    amber: soft
-      ? "bg-amber-500/12 text-amber-200 ring-1 ring-inset ring-amber-400/25"
-      : "bg-amber-400 text-amber-950",
-    sky: soft
-      ? "bg-sky-500/12 text-sky-200 ring-1 ring-inset ring-sky-400/25"
-      : "bg-sky-400 text-sky-950",
-    violet: soft
-      ? "bg-violet-500/12 text-violet-200 ring-1 ring-inset ring-violet-400/25"
-      : "bg-violet-400 text-violet-950",
+    rose: soft ? "bg-rose-400/20 text-rose-200" : "bg-rose-400 text-rose-950",
+    emerald: soft ? "bg-emerald-400/25 text-emerald-200" : "bg-emerald-400 text-emerald-950",
+    amber: soft ? "bg-amber-400/25 text-amber-200" : "bg-amber-400 text-amber-950",
+    sky: soft ? "bg-sky-400/25 text-sky-200" : "bg-sky-400 text-sky-950",
+    violet: soft ? "bg-violet-400/25 text-violet-200" : "bg-violet-400 text-violet-950",
   };
   return map[tone] ?? map.emerald;
 }
@@ -182,20 +190,20 @@ function toneClasses(tone: string, soft = false) {
 function StatusBadge({ status }: { status?: AssetStatus | WorkStatus }) {
   const labels: Record<string, string> = { ...assetStatusLabels, ...taskStatusLabels };
   const styles: Record<string, string> = {
-    active: "bg-emerald-500/10 text-emerald-200 ring-emerald-400/20",
-    "maturity-soon": "bg-amber-500/10 text-amber-200 ring-amber-400/20",
-    matured: "bg-rose-500/10 text-rose-200 ring-rose-400/20",
-    closed: "bg-slate-500/10 text-body ring-slate-400/20",
-    planned: "bg-slate-500/10 text-body ring-slate-400/20",
-    "in-progress": "bg-sky-500/10 text-sky-200 ring-sky-400/20",
-    sent: "bg-violet-500/10 text-violet-200 ring-violet-400/20",
-    paid: "bg-emerald-500/10 text-emerald-200 ring-emerald-400/20",
-    cancelled: "bg-rose-500/10 text-rose-200 ring-rose-400/20",
+    active: "bg-emerald-400/20 text-emerald-200",
+    "maturity-soon": "bg-amber-400/20 text-amber-200",
+    matured: "bg-rose-400/20 text-rose-200",
+    closed: "bg-card-strong text-body",
+    planned: "bg-card-strong text-body",
+    "in-progress": "bg-sky-400/20 text-sky-200",
+    sent: "bg-violet-400/20 text-violet-200",
+    paid: "bg-emerald-400/20 text-emerald-200",
+    cancelled: "bg-rose-400/20 text-rose-200",
   };
   if (!status) return null;
   return (
     <span
-      className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset ${styles[status]}`}
+      className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${styles[status]}`}
     >
       <span className="mr-1.5 h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
       {labels[status]}
@@ -205,7 +213,7 @@ function StatusBadge({ status }: { status?: AssetStatus | WorkStatus }) {
 
 function SideBadge({ side }: { side: "buy" | "sell" }) {
   return (
-    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[11px] font-medium ring-1 ring-inset ${toneClasses("violet", true)}`}>
+    <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${toneClasses("violet", true)}`}>
       {side === "buy" ? "매수" : "매도"}
     </span>
   );
@@ -226,40 +234,19 @@ const ledgerLabels: Record<LedgerKey, string> = { personal: "내 가계부", sha
 
 function LedgerSwitch({ ledger, onChange }: { ledger: LedgerKey; onChange: (ledger: LedgerKey) => void }) {
   return (
-    <div role="group" aria-label="가계부 선택" className="flex flex-1 items-center gap-1 rounded-2xl bg-card-strong p-1">
+    <div role="group" aria-label="가계부 선택" className="flex flex-1 items-center gap-1 rounded-full bg-card-strong p-1">
       {(Object.keys(ledgerLabels) as LedgerKey[]).map((key) => (
-        <button key={key} type="button" onClick={() => onChange(key)} aria-pressed={ledger === key} className={`min-h-11 flex-1 whitespace-nowrap rounded-xl px-2 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:min-h-9 ${ledger === key ? "bg-emerald-400/20 text-ink shadow-sm" : "text-faint hover:text-ink"}`}>{ledgerLabels[key]}</button>
+        <button key={key} type="button" onClick={() => onChange(key)} aria-pressed={ledger === key} className={`min-h-11 flex-1 whitespace-nowrap rounded-full px-2 text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:min-h-10 ${ledger === key ? "bg-hero font-bold text-hero-ink shadow-sm" : "text-muted hover:text-ink"}`}>{ledgerLabels[key]}</button>
       ))}
     </div>
   );
 }
 
-function SectionHeading({
-  eyebrow,
-  title,
-  action,
-}: {
-  eyebrow?: string;
-  title: string;
-  action?: React.ReactNode;
-}) {
+function SectionHeading({ title, action }: { title: string; action?: React.ReactNode }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        {eyebrow && <p className="mb-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-faint">{eyebrow}</p>}
-        <h2 className="text-lg font-semibold tracking-tight text-ink">{title}</h2>
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h2 className="text-lg font-extrabold text-ink">{title}</h2>
       {action}
-    </div>
-  );
-}
-
-function LoadingCard() {
-  return (
-    <div className="animate-pulse rounded-3xl border border-line bg-card p-5">
-      <div className="h-3 w-20 rounded bg-card-strong" />
-      <div className="mt-4 h-8 w-32 rounded bg-card-strong" />
-      <div className="mt-3 h-2 w-24 rounded bg-card" />
     </div>
   );
 }
@@ -276,7 +263,7 @@ function EmptyState({
   action?: React.ReactNode;
 }) {
   return (
-    <div className="flex min-h-52 flex-col items-center justify-center rounded-3xl border border-dashed border-line-strong bg-card-soft px-6 py-10 text-center">
+    <div className="flex min-h-44 flex-col items-center justify-center rounded-3xl bg-card-soft px-6 py-8 text-center">
       <span className="mb-3 flex h-11 w-11 items-center justify-center rounded-3xl bg-card-strong text-muted">
         <Icon name={icon} size={20} />
       </span>
@@ -287,65 +274,8 @@ function EmptyState({
   );
 }
 
-function StatCard({
-  label,
-  shortLabel,
-  value,
-  subtext,
-  hint,
-  tone,
-  icon,
-  onClick,
-}: {
-  label: string;
-  /** Shown instead of label where the card is too narrow for the full one. */
-  shortLabel?: string;
-  value: string;
-  subtext: string;
-  /** Guidance dropped on narrow screens; the card itself is already tappable. */
-  hint?: string;
-  tone: string;
-  icon: IconName;
-  onClick?: () => void;
-}) {
-  const content = (
-    <>
-      <div className="flex items-start justify-between gap-2">
-        <p className="min-w-0 truncate text-xs font-medium text-muted">
-          <span className={shortLabel ? "sm:hidden" : undefined}>{shortLabel || label}</span>
-          {shortLabel && <span className="hidden sm:inline">{label}</span>}
-        </p>
-        <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-2xl sm:h-8 sm:w-8 ${toneClasses(tone, true)}`}>
-          <Icon name={icon} size={15} />
-        </span>
-      </div>
-      <p className="mt-3 truncate text-xl font-semibold tracking-tight text-ink sm:mt-4 sm:text-2xl">{value}</p>
-      <p className="mt-2 truncate text-[11px] leading-4 text-faint xl:overflow-visible xl:whitespace-normal">
-        {subtext}
-        {hint && <span className="hidden sm:inline"> · {hint}</span>}
-      </p>
-    </>
-  );
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        className="group rounded-3xl border border-line bg-card p-4 text-left shadow-[0_12px_40px_rgba(0,0,0,0.12)] transition hover:-translate-y-0.5 hover:border-line-strong hover:bg-card-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
-      >
-        {content}
-      </button>
-    );
-  }
-  return (
-    <div className="rounded-3xl border border-line bg-card p-4 shadow-[0_12px_40px_rgba(0,0,0,0.12)]">
-      {content}
-    </div>
-  );
-}
-
 const fieldClass =
-  "mt-2 h-11 w-full rounded-2xl border border-line bg-field px-3.5 text-sm text-ink outline-none transition placeholder:text-faint hover:border-line-strong focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-400/15";
+  "mt-2 h-12 w-full rounded-2xl border border-line bg-field px-4 text-sm text-ink outline-none transition placeholder:text-faint hover:border-line-strong focus:border-focus focus:ring-2 focus:ring-focus/20";
 const selectClass = `${fieldClass} appearance-none pr-9`;
 
 function FieldLabel({
@@ -378,7 +308,7 @@ function SelectField({
   value: string;
   onChange: (value: string) => void;
   options: string[];
-  compact?: boolean | "sm";
+  compact?: boolean;
 }) {
   return (
     <div className={compact ? "relative min-w-0 flex-1 md:w-40 md:max-w-full md:flex-none" : "relative"}>
@@ -392,7 +322,7 @@ function SelectField({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={compact
-          ? `${compact === "sm" ? "h-11 rounded-xl px-3 text-xs lg:h-9" : "h-11 rounded-2xl px-3.5 text-sm lg:h-10"} w-full appearance-none border border-line bg-field pr-9 text-ink outline-none transition hover:border-line-strong focus:border-emerald-400/70 focus:ring-2 focus:ring-emerald-400/15`
+          ? `h-11 w-full appearance-none rounded-full px-4 text-sm lg:h-10 border border-line bg-field pr-9 text-ink outline-none transition hover:border-line-strong focus:border-focus focus:ring-2 focus:ring-focus/20`
           : selectClass}
       >
         {options.map((option) => (
@@ -401,7 +331,7 @@ function SelectField({
           </option>
         ))}
       </select>
-      <Icon name="chevron-down" size={15} className={`pointer-events-none absolute right-3 text-faint ${compact ? "top-1/2 -translate-y-1/2" : "top-[34px]"}`} />
+      <Icon name="chevron-down" size={15} className={`pointer-events-none absolute right-3 text-faint ${compact ? "top-1/2 -translate-y-1/2" : "bottom-[16.5px]"}`} />
     </div>
   );
 }
@@ -414,7 +344,7 @@ function SharedAssetFields({ draft, update }: { draft: EntryDraft; update: Updat
   const amountField = (id: string, label: string, key: "monthlyContribution" | "payoutAmount") => (
     <div>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <div className="relative"><input id={id} type="number" inputMode="numeric" min="0" step="1" value={draft[key]} onChange={(event) => update(key, event.target.value)} className={`${fieldClass} pr-12 text-right tabular-nums`} placeholder="0" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-faint">원</span></div>
+      <div className="relative"><input id={id} type="number" inputMode="numeric" min="0" step="1" value={draft[key]} onChange={(event) => update(key, event.target.value)} className={`${fieldClass} pr-12 text-right tabular-nums`} placeholder="0" /><span className="pointer-events-none absolute bottom-0 right-4 flex h-12 items-center text-sm text-faint">원</span></div>
     </div>
   );
   return (
@@ -524,21 +454,20 @@ function EntryModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="entry-dialog-title"
-        className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-line-strong bg-surface shadow-2xl shadow-black/50 sm:max-h-[90vh] sm:rounded-3xl"
+        className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[32px] bg-surface shadow-2xl shadow-black/25 sm:max-h-[90vh] sm:rounded-[32px]"
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-5 sm:px-7">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-300/80">{shared ? "공동가계부에 기록하기" : "기록하기"}</p>
-            <h2 id="entry-dialog-title" className="mt-1 text-xl font-semibold tracking-tight text-ink">
+            {shared && <p className="mb-2 inline-flex rounded-full bg-hero px-3 py-1 text-xs font-bold text-hero-ink">공동가계부에 기록</p>}
+            <h2 id="entry-dialog-title" className="text-xl font-extrabold text-ink">
               {isEditing ? "내역 수정" : "새 내역 추가"}
             </h2>
-            <p className="mt-1 text-xs text-faint">먼저 기록 유형을 선택하면 필요한 항목만 표시됩니다.</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="내역 추가 닫기"
-            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl p-2 text-muted transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:h-10 lg:w-10"
+            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full p-2 text-muted transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:h-10 lg:w-10"
           >
             <Icon name="close" size={20} />
           </button>
@@ -547,7 +476,7 @@ function EntryModal({
         <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-5 sm:px-7 sm:py-6"><fieldset disabled={saving} className="min-w-0">
           <fieldset>
             <legend className="text-xs font-medium text-body">기록 유형</legend>
-            <div className={`mt-3 grid grid-cols-2 gap-2 ${shared ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}>
+            <div className="mt-3 flex flex-wrap gap-2">
               {options.map((option) => {
                 const { kind, label, icon, assetType } = option;
                 const selected = draft.kind === kind && (!assetType || isGye(draft) === isGye({ assetType }));
@@ -557,14 +486,12 @@ function EntryModal({
                     type="button"
                     aria-pressed={selected}
                     onClick={() => handleKindChange(option)}
-                    className={`flex min-h-[74px] flex-col items-start justify-between rounded-3xl border px-3 py-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
-                      selected
-                        ? `${entrySelectedBorders[kind]} ${toneClasses(entryTones[kind], true)}`
-                        : "border-line bg-card-soft text-faint hover:border-line-strong hover:bg-card"
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                      selected ? "bg-primary font-bold text-primary-ink" : "bg-card-strong text-muted hover:text-ink"
                     }`}
                   >
-                    <Icon name={icon} size={17} />
-                    <span className="text-[11px] font-medium leading-4">{label}</span>
+                    <Icon name={icon} size={16} className="max-[359px]:hidden" />
+                    {label}
                   </button>
                 );
               })}
@@ -616,7 +543,7 @@ function EntryModal({
                     aria-invalid={Boolean(validationError)}
                     aria-describedby={validationError ? "entry-validation-error" : undefined}
                   />
-                  <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-faint">원</span>
+                  <span className="pointer-events-none absolute bottom-0 right-4 flex h-12 items-center text-sm text-faint">원</span>
                 </div>
               </div>
             ) : (
@@ -701,7 +628,7 @@ function EntryModal({
                       <option value="" className="bg-surface">연결하지 않음</option>
                       {workItems.filter((item) => item.status !== "cancelled").map((item) => <option key={item.id} value={item.id} className="bg-surface">{item.title}</option>)}
                     </select>
-                    <Icon name="chevron-down" size={15} className="pointer-events-none absolute right-3 top-[34px] text-faint" />
+                    <Icon name="chevron-down" size={15} className="pointer-events-none absolute bottom-[16.5px] right-3 text-faint" />
                   </div>
                 </div>
               </>
@@ -722,11 +649,11 @@ function EntryModal({
                 </div>
                 <div>
                   <FieldLabel htmlFor="savings-monthly">월 납입액</FieldLabel>
-                  <div className="relative"><input id="savings-monthly" type="number" min="0" step="1" value={draft.monthlyContribution} onChange={(event) => update("monthlyContribution", event.target.value)} className={`${fieldClass} pr-12 text-right tabular-nums`} placeholder="0" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-faint">원</span></div>
+                  <div className="relative"><input id="savings-monthly" type="number" min="0" step="1" value={draft.monthlyContribution} onChange={(event) => update("monthlyContribution", event.target.value)} className={`${fieldClass} pr-12 text-right tabular-nums`} placeholder="0" /><span className="pointer-events-none absolute bottom-0 right-4 flex h-12 items-center text-sm text-faint">원</span></div>
                 </div>
                 <div>
                   <FieldLabel htmlFor="savings-balance">현재 잔액</FieldLabel>
-                  <div className="relative"><input id="savings-balance" type="number" min="0" step="1" value={draft.balance} onChange={(event) => update("balance", event.target.value)} className={`${fieldClass} pr-12 text-right tabular-nums`} placeholder="예치 금액과 같으면 비워두세요" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-faint">원</span></div>
+                  <div className="relative"><input id="savings-balance" type="number" min="0" step="1" value={draft.balance} onChange={(event) => update("balance", event.target.value)} className={`${fieldClass} pr-12 text-right tabular-nums`} placeholder="예치 금액과 같으면 비워두세요" /><span className="pointer-events-none absolute bottom-0 right-4 flex h-12 items-center text-sm text-faint">원</span></div>
                 </div>
               </>
             )}
@@ -754,12 +681,12 @@ function EntryModal({
                   <FieldLabel htmlFor="stock-unit-price" required>주문 단가 ({draft.currency})</FieldLabel>
                   <div className="relative">
                     <input id="stock-unit-price" type="number" min="0" step="any" value={draft.unitPrice} onChange={(event) => update("unitPrice", event.target.value)} className={`${fieldClass} pr-12 text-right tabular-nums`} placeholder="0" />
-                    <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-faint">{draft.currency === "KRW" ? "원" : draft.currency}</span>
+                    <span className="pointer-events-none absolute bottom-0 right-4 flex h-12 items-center text-sm text-faint">{draft.currency === "KRW" ? "원" : draft.currency}</span>
                   </div>
                 </div>
                 <div>
                   <FieldLabel htmlFor="stock-principal">주문 후 원금·잔액</FieldLabel>
-                  <div className="relative"><input id="stock-principal" type="number" min="0" step="1" value={draft.principalOrBalance} onChange={(event) => update("principalOrBalance", event.target.value)} className={`${fieldClass} pr-12 text-right tabular-nums`} placeholder="선택 입력" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-faint">{draft.currency === "KRW" ? "원" : draft.currency}</span></div>
+                  <div className="relative"><input id="stock-principal" type="number" min="0" step="1" value={draft.principalOrBalance} onChange={(event) => update("principalOrBalance", event.target.value)} className={`${fieldClass} pr-12 text-right tabular-nums`} placeholder="선택 입력" /><span className="pointer-events-none absolute bottom-0 right-4 flex h-12 items-center text-sm text-faint">{draft.currency === "KRW" ? "원" : draft.currency}</span></div>
                 </div>
                 <fieldset className="sm:col-span-2">
                   <legend className="text-xs font-medium text-body">주문 구분</legend>
@@ -782,7 +709,7 @@ function EntryModal({
           </div>
 
           {validationError && (
-            <p id="entry-validation-error" role="alert" className="mt-4 flex items-center gap-2 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200">
+            <p id="entry-validation-error" role="alert" className="mt-4 flex items-center gap-2 rounded-2xl bg-rose-400/20 px-3 py-2.5 text-xs text-rose-200">
               <Icon name="info" size={15} />
               {validationError}
             </p>
@@ -790,8 +717,8 @@ function EntryModal({
 
           <FormError message={error} />
           <div className="mt-6 flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-end">
-            <button type="button" onClick={onClose} className="h-11 rounded-2xl px-5 text-sm font-medium text-muted transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">취소</button>
-            <button type="submit" disabled={saving} className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-emerald-400 px-6 text-sm font-semibold text-slate-950 transition hover:bg-emerald-300 disabled:cursor-wait disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200">
+            <button type="button" onClick={onClose} className="h-11 rounded-full px-5 text-sm font-medium text-muted transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">취소</button>
+            <button type="submit" disabled={saving} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-ink transition hover:bg-primary-strong disabled:cursor-wait disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
               {saving && <Icon name="refresh" size={16} className="animate-spin" />}
               {saving ? "저장 중…" : isEditing ? "변경 저장" : "내역 저장"}
             </button>
@@ -826,7 +753,7 @@ function DetailModal({
     record.category ? ["카테고리", record.category] : null,
     record.source ? ["출처", record.source] : null,
     record.institution ? [gye ? "계주·모임" : "기관", record.institution] : null,
-    record.account && !sharedAsset ? ["계좌·수단", record.account] : null,
+    record.account && !sharedAsset ? (incomeKinds.includes(record.kind) ? ["입금일", dateText(record.account)] : ["계좌·수단", record.account]) : null,
     sharedAsset && record.monthlyContribution ? ["월 납입액", currency(record.monthlyContribution)] : null,
     record.payoutAmount ? ["받을 곗돈", currency(record.payoutAmount)] : null,
     record.maturityDate ? [gye ? "곗돈 받는 날" : "만기일", dateText(record.maturityDate)] : null,
@@ -842,7 +769,7 @@ function DetailModal({
 
   return (
     <div className="fixed inset-0 z-40 flex items-end justify-center bg-scrim p-0 backdrop-blur-sm sm:items-center sm:p-6">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="detail-dialog-title" className="w-full max-w-lg overflow-hidden rounded-t-3xl border border-line-strong bg-surface shadow-2xl shadow-black/50 sm:rounded-3xl">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="detail-dialog-title" className="w-full max-w-lg overflow-hidden rounded-t-[32px] bg-surface shadow-2xl shadow-black/25 sm:rounded-[32px]">
         <div className="flex items-start justify-between border-b border-line px-5 py-5 sm:px-7">
           <div className="min-w-0">
             <KindBadge record={record} shared={shared} />
@@ -851,10 +778,10 @@ function DetailModal({
               {record.kind === "expense" ? "−" : record.kind === "stock-order" && record.side === "sell" ? "+" : "+"}{currency(record.amount, record.currency)}
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="상세 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl p-2 text-muted transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:h-10 lg:w-10"><Icon name="close" size={20} /></button>
+          <button type="button" onClick={onClose} aria-label="상세 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full p-2 text-muted transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:h-10 lg:w-10"><Icon name="close" size={20} /></button>
         </div>
         <div className="px-5 py-5 sm:px-7">
-          <dl className="divide-y divide-line rounded-3xl border border-line bg-card-soft px-4">
+          <dl className="divide-y divide-line rounded-3xl bg-card-soft px-4">
             {detailRows.map(([label, value]) => (
               <div key={label} className="flex items-center justify-between gap-4 py-3 text-sm">
                 <dt className="text-faint">{label}</dt>
@@ -864,8 +791,8 @@ function DetailModal({
           </dl>
           {record.note && <p className="mt-4 rounded-3xl bg-card px-4 py-3 text-sm leading-6 text-muted">{record.note}</p>}
           <div className="mt-5 flex gap-2">
-            <button type="button" onClick={() => onDelete(record)} className="inline-flex h-11 items-center gap-2 rounded-2xl border border-rose-400/20 px-4 text-sm font-medium text-rose-200 transition hover:bg-rose-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"><Icon name="trash" size={16} /> 삭제</button>
-            <button type="button" onClick={() => onEdit(record)} className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-card-strong px-4 text-sm font-medium text-ink transition hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"><Icon name="edit" size={16} /> 수정</button>
+            <button type="button" onClick={() => onDelete(record)} className="inline-flex h-11 items-center gap-2 rounded-full bg-rose-400/20 px-4 text-sm font-medium text-rose-200 transition hover:bg-rose-400/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Icon name="trash" size={16} /> 삭제</button>
+            <button type="button" onClick={() => onEdit(record)} className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-card-strong px-4 text-sm font-medium text-ink transition hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Icon name="edit" size={16} /> 수정</button>
           </div>
         </div>
       </div>
@@ -892,14 +819,14 @@ function DeleteDialog({
   if (!record) return null;
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-scrim p-5 backdrop-blur-sm">
-      <div ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-copy" className="w-full max-w-sm rounded-3xl border border-line-strong bg-surface p-6 shadow-2xl shadow-black/60">
-        <span className="flex h-11 w-11 items-center justify-center rounded-3xl bg-rose-500/10 text-rose-200"><Icon name="trash" size={20} /></span>
+      <div ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-copy" className="w-full max-w-sm rounded-[32px] bg-surface p-6 shadow-2xl shadow-black/25">
+        <span className="flex h-11 w-11 items-center justify-center rounded-3xl bg-rose-400/25 text-rose-200"><Icon name="trash" size={20} /></span>
         <h2 id="delete-title" className="mt-5 text-lg font-semibold text-ink">내역을 삭제할까요?</h2>
         <p id="delete-copy" className="mt-2 text-sm leading-6 text-muted"><span className="font-medium text-body">{record.title}</span> 내역을 삭제하면 {shared && "함께 쓰는 사람에게서도 사라지고 "}다시 복구할 수 없습니다.</p>
         <FormError message={error} />
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" onClick={onClose} disabled={saving} className="h-11 rounded-2xl px-4 text-sm font-medium text-muted transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">취소</button>
-          <button type="button" onClick={onConfirm} disabled={saving} className="h-11 rounded-2xl bg-rose-500 px-5 text-sm font-semibold text-ink transition hover:bg-rose-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">삭제하기</button>
+          <button type="button" onClick={onClose} disabled={saving} className="h-11 rounded-full px-4 text-sm font-medium text-muted transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">취소</button>
+          <button type="button" onClick={onConfirm} disabled={saving} className="h-11 rounded-full bg-rose-500 px-5 text-sm font-semibold text-rose-950 transition hover:bg-rose-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">삭제하기</button>
         </div>
       </div>
     </div>
@@ -990,18 +917,17 @@ function ImportModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim p-0 backdrop-blur-sm sm:items-center sm:p-6">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="import-dialog-title" className="max-h-[94dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-line-strong bg-surface shadow-2xl shadow-black/50 sm:rounded-3xl">
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="import-dialog-title" className="max-h-[94dvh] w-full max-w-xl overflow-y-auto rounded-t-[32px] bg-surface shadow-2xl shadow-black/25 sm:rounded-[32px]">
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-5 sm:px-7">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300/80">데이터 가져오기</p>
             <h2 id="import-dialog-title" className="mt-1 text-xl font-semibold tracking-tight text-ink">엑셀 내역 불러오기</h2>
             <p className="mt-1 text-xs text-faint">파일은 이 기기에서 미리보기한 뒤 확인 후 저장합니다.</p>
           </div>
-          <button type="button" onClick={onClose} disabled={importing} aria-label="가져오기 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl p-2 text-muted transition hover:bg-card-strong hover:text-ink disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:h-10 lg:w-10"><Icon name="close" size={20} /></button>
+          <button type="button" onClick={onClose} disabled={importing} aria-label="가져오기 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full p-2 text-muted transition hover:bg-card-strong hover:text-ink disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:h-10 lg:w-10"><Icon name="close" size={20} /></button>
         </div>
 
         <div className="px-5 py-5 sm:px-7 sm:py-6">
-          <div className="mb-6 flex items-center gap-2 text-[11px] font-medium">
+          <div className="mb-6 flex items-center gap-2 text-xs font-medium">
             <span className={`flex items-center gap-2 ${stage === "select" ? "text-sky-200" : "text-emerald-200"}`}><span className="flex h-6 w-6 items-center justify-center rounded-full bg-sky-500/15">1</span> 파일 선택</span>
             <span className="h-px w-8 bg-card-strong" />
             <span className={`flex items-center gap-2 ${stage === "preview" ? "text-sky-200" : "text-faint"}`}><span className="flex h-6 w-6 items-center justify-center rounded-full bg-card-strong">2</span> 미리보기 확인</span>
@@ -1011,7 +937,7 @@ function ImportModal({
             <div>
               <input id="workbook-file" type="file" accept=".xlsx" disabled={parsing} onChange={handleFile} className="sr-only" />
               <label htmlFor="workbook-file" className="group flex cursor-pointer flex-col items-center justify-center rounded-3xl border border-dashed border-sky-400/30 bg-sky-500/[0.04] px-6 py-10 text-center transition hover:border-sky-300/60 hover:bg-sky-500/[0.08] focus-within:ring-2 focus-within:ring-sky-300">
-                <span className="flex h-12 w-12 items-center justify-center rounded-3xl bg-sky-500/10 text-sky-200"><Icon name="upload" size={22} /></span>
+                <span className="flex h-12 w-12 items-center justify-center rounded-3xl bg-sky-400/25 text-sky-200"><Icon name="upload" size={22} /></span>
                 <span className="mt-4 text-sm font-medium text-body">엑셀 파일을 선택하세요</span>
               <span className="mt-1 text-xs text-faint">{parsing ? "파일을 읽는 중입니다…" : ".xlsx 지원 · 저장 전에 시트와 행을 미리 확인합니다"}</span>
               </label>
@@ -1022,13 +948,13 @@ function ImportModal({
 
           {stage === "preview" && preview && (
             <div>
-              <div className="flex items-center gap-3 rounded-3xl border border-line bg-card px-4 py-3">
-                <span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-emerald-500/10 text-emerald-200"><Icon name="file" size={17} /></span>
-                <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-body">{preview.fileName}</p><p className="mt-0.5 text-[11px] text-faint">파일 선택 완료 · 로컬 미리보기</p></div>
-                <button type="button" onClick={backToSelect} disabled={importing} className="-mr-2 inline-flex min-h-11 items-center rounded-xl px-2 text-xs text-sky-200 underline-offset-2 hover:underline disabled:opacity-40 disabled:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:mr-0 lg:min-h-0 lg:px-0">변경</button>
+              <div className="flex items-center gap-3 soft-card px-4 py-3">
+                <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-400/25 text-emerald-200"><Icon name="file" size={17} /></span>
+                <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium text-body">{preview.fileName}</p><p className="mt-0.5 text-xs text-faint">파일 선택 완료 · 로컬 미리보기</p></div>
+                <button type="button" onClick={backToSelect} disabled={importing} className="-mr-2 inline-flex min-h-11 items-center rounded-full px-2 text-sm text-sky-200 underline-offset-2 hover:underline disabled:opacity-40 disabled:no-underline focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:mr-0 lg:min-h-0 lg:px-0">변경</button>
               </div>
               <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
-                {[["인식 행", `${preview.records.length}건`], ["인식 시트", `${preview.sheetNames.length - preview.counts.skippedSheets}개`], ["제외 행", `${preview.counts.skippedRows}건`], ["제외 시트", `${preview.counts.skippedSheets}개`], ["중복 의심", `${preview.counts.duplicates}건`]].map(([label, value]) => <div key={label} className="rounded-3xl border border-line bg-card-soft px-3 py-3"><p className="text-[11px] text-faint">{label}</p><p className="mt-1 text-base font-semibold text-ink">{value}</p></div>)}
+                {[["인식 행", `${preview.records.length}건`], ["인식 시트", `${preview.sheetNames.length - preview.counts.skippedSheets}개`], ["제외 행", `${preview.counts.skippedRows}건`], ["제외 시트", `${preview.counts.skippedSheets}개`], ["중복 의심", `${preview.counts.duplicates}건`]].map(([label, value]) => <div key={label} className="rounded-3xl bg-card-soft px-3 py-3"><p className="text-xs text-faint">{label}</p><p className="mt-1 text-base font-semibold text-ink">{value}</p></div>)}
               </div>
               <div className="mt-4 rounded-3xl border border-line p-4">
                 <p className="text-xs font-medium text-body">유형별 저장 대상</p>
@@ -1041,15 +967,15 @@ function ImportModal({
                 })}</tbody></table></div>
                 {(preview.warnings.length > 0 || preview.skippedSheets.length > 0) && <details className="mt-4"><summary className="min-h-11 cursor-pointer py-3 text-sm text-amber-200">경고 {preview.counts.warnings}건 · 제외 시트 {preview.counts.skippedSheets}개 확인</summary><ul className="max-h-48 space-y-2 overflow-y-auto text-xs leading-5 text-body">{[...preview.skippedSheets, ...preview.warnings].map((warning, index) => <li key={index}>{warning.sheet}{warning.row ? ` · ${warning.row}행` : ""}: {warning.message}</li>)}</ul></details>}
               </div>
-              <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-3xl border border-amber-400/20 bg-amber-500/[0.06] px-4 py-3.5">
+              <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-3xl bg-amber-400/20 px-4 py-3.5">
                 <input type="checkbox" checked={confirmed} disabled={importing} onChange={(event) => setConfirmed(event.target.checked)} className="mt-0.5 h-4 w-4 rounded border-line-strong bg-surface accent-emerald-400" />
                 <span className="text-xs leading-5 text-amber-100/80">미리보기 결과를 확인했으며, 인식된 내역을 저장하겠습니다. 중복·건너뛸 행은 저장 대상에서 제외됩니다.</span>
               </label>
               {error && <p role="alert" className="mt-3 text-xs text-rose-200">{error}</p>}
               {importing && <p className="mt-3 text-xs text-faint">저장 중입니다. 완료된 뒤에 닫을 수 있어요.</p>}
               <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <button type="button" onClick={onClose} disabled={importing} className="h-11 rounded-2xl px-5 text-sm font-medium text-muted transition hover:bg-card-strong hover:text-ink disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">취소</button>
-                <button ref={confirmRef} type="button" disabled={!confirmed || !file || importing} onClick={handleConfirm} className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-sky-400 px-6 text-sm font-semibold text-slate-950 transition hover:bg-sky-300 disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-200">{importing ? <Icon name="refresh" size={16} className="animate-spin" /> : <Icon name="upload" size={16} />} 확인 후 저장</button>
+                <button type="button" onClick={onClose} disabled={importing} className="h-11 rounded-full px-5 text-sm font-medium text-muted transition hover:bg-card-strong hover:text-ink disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">취소</button>
+                <button ref={confirmRef} type="button" disabled={!confirmed || !file || importing} onClick={handleConfirm} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-ink transition hover:bg-primary-strong disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">{importing ? <Icon name="refresh" size={16} className="animate-spin" /> : <Icon name="upload" size={16} />} 확인 후 저장</button>
               </div>
             </div>
           )}
@@ -1088,9 +1014,9 @@ function OverviewPanel({
   tasks,
   month,
   loading,
+  onMonthChange,
   onNavigate,
   onAdd,
-  onOpenImport,
   onOpenDetail,
 }: {
   records: FinanceRecord[];
@@ -1098,9 +1024,9 @@ function OverviewPanel({
   tasks: WorkItem[];
   month: string;
   loading: boolean;
+  onMonthChange: (month: string) => void;
   onNavigate: (view: ViewKey) => void;
   onAdd: (kind?: EntryKind, assetType?: SavingsAssetType) => void;
-  onOpenImport: () => void;
   onOpenDetail: (record: FinanceRecord) => void;
 }) {
   const sumIncome = (items: FinanceRecord[]) =>
@@ -1110,10 +1036,10 @@ function OverviewPanel({
   const monthRecords = records.filter((record) => record.date.startsWith(month));
   const income = sumIncome(monthRecords);
   const expense = sumExpense(monthRecords);
+  const net = income - expense;
   const previousMonth = previousMonthOf(month);
   const previousRecords = records.filter((record) => record.date.startsWith(previousMonth));
-  const previousNet = sumIncome(previousRecords) - sumExpense(previousRecords);
-  const netChange = income - expense - previousNet;
+  const netChange = net - (sumIncome(previousRecords) - sumExpense(previousRecords));
   const assets = records.filter((record) => record.kind === "savings" && record.status !== "closed");
   const savingsBalance = totalByCurrency(assets).base;
   const categoryTotals = monthRecords.filter((record) => record.kind === "expense").reduce<Record<string, number>>((result, record) => {
@@ -1121,57 +1047,58 @@ function OverviewPanel({
     result[category] = (result[category] || 0) + record.amount;
     return result;
   }, {});
-  const categories = Object.entries(categoryTotals).sort(([, left], [, right]) => right - left).slice(0, 4);
+  const categories = Object.entries(categoryTotals).sort(([, left], [, right]) => right - left).slice(0, 5);
   const maxCategory = categories[0]?.[1] ?? 0;
   const maturities = records.filter((record) => record.kind === "savings" && record.maturityDate && record.status !== "closed").sort((left, right) => (left.maturityDate || "").localeCompare(right.maturityDate || "")).slice(0, 3);
   const ongoing = sortTasksByDeadline(tasks.filter(task => taskStatus(task) !== "paid" && taskStatus(task) !== "cancelled")).slice(0, 3);
+  const stepClass = "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/45 transition hover:bg-white/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-hero-ink";
+  const flowRow = (label: string, amount: number) => (
+    <button type="button" onClick={() => onNavigate("transactions")} className="flex min-h-12 w-full items-center justify-between gap-3 px-4 text-left transition hover:bg-white/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-hero-ink">
+      <span className="text-sm"><span className="sr-only">{monthText(month)} </span>{label}</span>
+      <span className="flex items-center gap-1 text-base font-extrabold tabular-nums">{currency(amount)}<Icon name="chevron-right" size={15} className="opacity-50" /></span>
+    </button>
+  );
+  const rowClass = "flex w-full items-center gap-3 px-5 py-3 text-left transition hover:bg-card-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus";
 
   return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 *:min-w-0 xl:grid-cols-4">
-        {loading ? <><LoadingCard /><LoadingCard /><LoadingCard /><LoadingCard /></> : <>
-          <StatCard label={`${monthText(month)} 수입`} shortLabel={`${shortMonth(month)} 수입`} value={compactCurrency(income)} subtext={currency(income)} hint="전월 대비 확인" tone="emerald" icon="arrow-up" onClick={() => onNavigate("transactions")} />
-          <StatCard label={`${monthText(month)} 지출`} shortLabel={`${shortMonth(month)} 지출`} value={compactCurrency(expense)} subtext={currency(expense)} hint="카테고리별 보기" tone="rose" icon="arrow-down" onClick={() => onNavigate("transactions")} />
-          <StatCard label="전월 대비" value={previousRecords.length ? `${netChange >= 0 ? "+" : "−"}${compactCurrency(Math.abs(netChange))}` : "—"} subtext={previousRecords.length ? `${netChange >= 0 ? "+" : "−"}${currency(Math.abs(netChange))}` : `${shortMonth(previousMonth)} 기록 없음`} hint={previousRecords.length ? `${monthText(previousMonth)} 순현금 ${currency(previousNet)}` : undefined} tone={previousRecords.length && netChange < 0 ? "rose" : "sky"} icon="wallet" />
-          <StatCard label={shared ? "적금·계 합계" : "현재 예금·적금 잔액"} value={compactCurrency(savingsBalance)} subtext={`종료 제외 · ${assets.length}개${shared ? "" : " 계좌"}`} tone="violet" icon="pie-chart" onClick={() => onNavigate("assets")} />
-        </>}
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1.3fr)_minmax(340px,0.7fr)]">
-        <section className="rounded-3xl border border-line bg-card p-5 sm:p-6">
-          <SectionHeading eyebrow="Monthly flow" title="이번 달 흐름" action={<button type="button" onClick={() => onNavigate("transactions")} className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-xs font-medium text-muted transition hover:text-emerald-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:mr-0 lg:min-h-0 lg:px-0">상세 보기 <Icon name="chevron-right" size={14} /></button>} />
-          <div className="mt-6 grid gap-6 md:grid-cols-[1fr_0.9fr] md:items-center">
-            <div>
-              <div className="flex items-end justify-between gap-4">
-                <div><p className="text-xs text-faint">순현금 흐름</p><p className={`mt-1 text-3xl font-semibold tracking-tight ${income - expense >= 0 ? "text-emerald-200" : "text-rose-200"}`}>{income - expense >= 0 ? "+" : "−"}{currency(Math.abs(income - expense))}</p></div>
-                <span className="rounded-full bg-card-strong px-2.5 py-1 text-[11px] text-muted">{monthText(month)}</span>
-              </div>
-              <div className="mt-7 space-y-4">
-                <div><div className="mb-2 flex items-center justify-between text-xs"><span className="flex items-center gap-2 text-muted"><i className="h-2 w-2 rounded-full bg-emerald-300" />수입</span><span className="font-medium tabular-nums text-body">{currency(income)}</span></div><div className="h-2 overflow-hidden rounded-full bg-card-strong"><div className="h-full rounded-full bg-emerald-400" style={{ width: `${income ? Math.min(100, (income / Math.max(income, expense)) * 100) : 0}%` }} /></div></div>
-                <div><div className="mb-2 flex items-center justify-between text-xs"><span className="flex items-center gap-2 text-muted"><i className="h-2 w-2 rounded-full bg-rose-300" />지출</span><span className="font-medium tabular-nums text-body">{currency(expense)}</span></div><div className="h-2 overflow-hidden rounded-full bg-card-strong"><div className="h-full rounded-full bg-rose-400" style={{ width: `${expense ? Math.min(100, (expense / Math.max(income, expense)) * 100) : 0}%` }} /></div></div>
-              </div>
+    <div className="space-y-4 lg:space-y-6">
+      <div className="grid gap-4 *:min-w-0 lg:grid-cols-2 lg:gap-6">
+        <div className="space-y-4">
+          <section aria-label="이번 달 요약" className="rounded-[32px] bg-hero p-3 text-hero-ink min-[360px]:p-4 sm:p-6">
+            <div className="flex items-center gap-2">
+              <button type="button" aria-label="이전 달" onClick={() => onMonthChange(previousMonth)} className={stepClass}><Icon name="chevron-left" size={18} /></button>
+              <label className="min-w-0 flex-1"><span className="sr-only">기준 월</span><input type="month" value={month} onChange={(event) => { if (event.target.value) onMonthChange(event.target.value); }} className="h-11 w-full min-w-0 rounded-full bg-white/45 px-2 text-center text-sm font-bold text-hero-ink min-[360px]:px-4 outline-none [color-scheme:light] focus-visible:ring-2 focus-visible:ring-hero-ink" /></label>
+              <button type="button" aria-label="다음 달" onClick={() => onMonthChange(nextMonthOf(month))} className={stepClass}><Icon name="chevron-right" size={18} /></button>
             </div>
-            <div className="rounded-3xl border border-line bg-card-soft p-4"><div className="flex items-center justify-between gap-2"><div><p className="text-xs font-medium text-body">지출 카테고리</p><p className="mt-0.5 text-[11px] tabular-nums text-faint">합계 {currency(expense)}</p></div><Icon name="pie-chart" size={16} className="text-faint" /></div>{categories.length ? <div className="mt-4 space-y-3">{categories.map(([category, value], index) => <div key={category}><div className="mb-1.5 flex items-baseline justify-between gap-2 text-[11px]"><span className="min-w-0 truncate text-muted">{category}<span className="ml-1.5 tabular-nums text-faint">{expense ? Math.round((value / expense) * 100) : 0}%</span></span><span className="shrink-0 tabular-nums text-body">{currency(value)}</span></div><MiniBar value={value} max={maxCategory} tone={["rose", "amber", "sky", "violet"][index] || "rose"} /></div>)}</div> : <p className="mt-5 text-xs leading-5 text-faint">아직 지출 기록이 없습니다.<br />첫 기록을 추가해보세요.</p>}</div>
-          </div>
-        </section>
-
-        <section className="rounded-3xl border border-line bg-card p-5 sm:p-6">
-          <SectionHeading eyebrow="Quick start" title="빠른 기록" />
-          <div className="mt-5 grid grid-cols-2 gap-2">
-            {(shared ? sharedEntryOptions : personalEntryOptions).map(({ kind, label, icon, assetType }) => <button key={label} type="button" onClick={() => onAdd(kind, assetType)} className="group flex items-center gap-3 rounded-3xl border border-line bg-card-soft px-3 py-3 last:odd:col-span-2 text-left transition hover:border-line-strong hover:bg-card-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"><span className={`flex h-8 w-8 items-center justify-center rounded-2xl ${toneClasses(entryTones[kind], true)}`}><Icon name={icon} size={16} /></span><span className="min-w-0"><span className="block truncate text-xs font-medium text-body">{label}</span><span className="mt-0.5 block text-[10px] text-faint">바로 입력</span></span></button>)}
-          </div>
-          {!shared && <div className="mt-5 border-t border-line pt-5"><button type="button" onClick={onOpenImport} className="flex w-full items-center gap-3 rounded-3xl border border-sky-400/20 bg-sky-500/[0.05] px-4 py-3 text-left transition hover:bg-sky-500/[0.1] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><span className="flex h-8 w-8 items-center justify-center rounded-2xl bg-sky-500/10 text-sky-200"><Icon name="upload" size={16} /></span><span><span className="block text-xs font-medium text-sky-100">엑셀에서 가져오기</span><span className="mt-0.5 block text-[10px] text-faint">기존 기록을 한 번에 추가</span></span><Icon name="chevron-right" size={15} className="ml-auto text-sky-300/60" /></button></div>}
+            <p className="mt-6 px-1 text-sm font-bold opacity-80">{shortMonth(month)}에 {net >= 0 ? "남은 돈" : "더 쓴 돈"}</p>
+            <p className={`mt-1 whitespace-nowrap px-1 text-[clamp(1.75rem,9vw,2.75rem)] font-extrabold leading-tight tabular-nums ${loading ? "animate-pulse opacity-40" : ""}`}>{loading ? "…" : currency(Math.abs(net))}</p>
+            {!loading && previousRecords.length > 0 && <p className="mt-1 px-1 text-sm opacity-80">지난달보다 {currency(Math.abs(netChange))} {netChange >= 0 ? "더" : "덜"} 남았어요</p>}
+            <div className="mt-5 divide-y divide-hero-ink/10 overflow-hidden rounded-3xl bg-white/45">
+              {flowRow("수입", income)}
+              {flowRow("지출", expense)}
+            </div>
+          </section>
+          <button type="button" onClick={() => onNavigate("assets")} className="soft-card flex w-full items-center gap-3 px-5 py-4 text-left transition hover:bg-surface-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${toneClasses("sky", true)}`}><Icon name="pie-chart" size={17} /></span>
+            <span className="min-w-0 flex-1"><span className="block break-keep text-sm font-bold leading-snug text-ink">{shared ? "적금·계 합계" : "현재 예금·적금 잔액"}</span><span className="mt-0.5 block text-xs text-faint">종료 제외 {assets.length}개</span></span>
+            <span className="shrink-0 text-lg font-extrabold tabular-nums text-ink">{compactCurrency(savingsBalance)}</span>
+            <Icon name="chevron-right" size={16} className="shrink-0 text-faint" />
+          </button>
+        </div>
+        <section className="soft-card p-5 sm:p-6">
+          <SectionHeading title="어디에 썼나요" />
+          {categories.length ? <div className="mt-5 space-y-4">{categories.map(([category, value], index) => <div key={category}><div className="mb-2 flex items-baseline justify-between gap-3 text-sm"><span className="min-w-0 truncate text-body">{category}<span className="ml-2 text-xs tabular-nums text-faint">{expense ? Math.round((value / expense) * 100) : 0}%</span></span><span className="shrink-0 font-bold tabular-nums text-ink">{currency(value)}</span></div><MiniBar value={value} max={maxCategory} tone={["rose", "amber", "sky", "violet", "emerald"][index] || "rose"} /></div>)}</div> : <p className="mt-4 text-sm leading-6 text-faint">{shortMonth(month)}에는 아직 지출 기록이 없어요.</p>}
         </section>
       </div>
 
-      <div className={`grid gap-6 *:min-w-0 ${shared ? "" : "lg:grid-cols-2"}`}>
-        <section className="rounded-3xl border border-line bg-card p-5 sm:p-6">
-          <SectionHeading eyebrow="Maturity watch" title={shared ? "다가오는 만기·곗돈" : "다가오는 만기"} action={<button type="button" onClick={() => onNavigate("assets")} className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-xs font-medium text-muted transition hover:text-sky-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:mr-0 lg:min-h-0 lg:px-0">자산 보기 <Icon name="chevron-right" size={14} /></button>} />
-          <div className="mt-4 space-y-2">{maturities.length ? maturities.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-center gap-3 rounded-3xl border border-line bg-card-soft px-3.5 py-3 text-left transition hover:border-amber-300/30 hover:bg-amber-500/[0.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"><span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-200"><Icon name="calendar" size={16} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-body">{record.title}</span><span className="mt-0.5 block text-[11px] text-faint">{dateText(record.maturityDate)} · {formatRelativeDue(record.maturityDate || record.date)}</span></span><span className="text-sm font-medium tabular-nums text-body">{compactCurrency(record.payoutAmount ?? record.amount)}</span></button>) : <EmptyState icon="calendar" title="예정된 만기가 없습니다" description={shared ? "적금 만기일이나 곗돈 받는 날을 입력하면 이곳에서 알려드려요." : "예금·적금 기록에 만기일을 입력하면 이곳에서 알려드려요."} action={<button type="button" onClick={() => onAdd("savings")} className="min-h-11 rounded-2xl bg-sky-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-200 lg:min-h-0">자산 기록하기</button>} />}</div>
+      <div className={`grid gap-4 *:min-w-0 lg:gap-6 ${shared ? "" : "lg:grid-cols-2"}`}>
+        <section className="soft-card overflow-hidden pb-2">
+          <div className="px-5 pb-1 pt-5 sm:px-6"><SectionHeading title={shared ? "다가오는 만기·곗돈" : "다가오는 만기"} /></div>
+          {maturities.length ? maturities.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className={`${rowClass} sm:px-6`}><span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${toneClasses("amber", true)}`}><Icon name={recordIcon(record) === "users" ? "users" : "calendar"} size={17} /></span><span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-bold text-ink">{record.title}</span><span className="mt-0.5 block text-xs text-faint">{dateText(record.maturityDate)} · {formatRelativeDue(record.maturityDate || record.date)}</span></span><span className="shrink-0 text-[15px] font-bold tabular-nums text-body">{compactCurrency(record.payoutAmount ?? record.amount)}</span></button>) : <div className="px-5 pb-3 pt-2 sm:px-6"><p className="text-sm leading-6 text-faint">{shared ? "적금 만기일이나 곗돈 받는 날을 적어 두면 여기서 알려드려요." : "예금·적금에 만기일을 적어 두면 여기서 알려드려요."}</p><button type="button" onClick={() => onAdd("savings")} className={`${quietButton} mt-3`}>자산 기록하기</button></div>}
         </section>
-        {!shared && <section className="rounded-3xl border border-line bg-card p-5 sm:p-6">
-          <SectionHeading eyebrow="To do" title="진행 중인 작업" action={<button type="button" onClick={() => onNavigate("tasks")} className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-xs font-medium text-muted transition hover:text-emerald-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:mr-0 lg:min-h-0 lg:px-0">작업 관리 <Icon name="chevron-right" size={14} /></button>} />
-          <div className="mt-4 space-y-2">{ongoing.length ? ongoing.map((task) => <button type="button" key={task.id} onClick={() => onNavigate("tasks")} className="flex w-full items-center gap-3 rounded-3xl border border-line bg-card-soft px-3.5 py-3 text-left transition hover:border-emerald-300/30 hover:bg-emerald-500/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"><span className={`flex h-9 w-9 items-center justify-center rounded-2xl ${taskStatus(task) === "in-progress" ? "bg-sky-500/10 text-sky-200" : "bg-amber-500/10 text-amber-200"}`}><Icon name={taskStatus(task) === "in-progress" ? "refresh" : "calendar"} size={16} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-body">{task.title}</span><span className="mt-0.5 block truncate text-[11px] text-faint">{[taskCategory(task), taskDueDate(task) ? `마감 ${dateText(taskDueDate(task))}` : "마감일 미정", task.amount ? currency(task.amount) : "", task.description ?? ""].filter(Boolean).join(" · ")}</span></span><StatusBadge status={taskStatus(task)} /></button>) : <EmptyState icon="check" title="진행 중인 작업이 없습니다" description="새로운 작업을 추가하면 이곳에서 관리할 수 있어요." />}</div>
+        {!shared && <section className="soft-card overflow-hidden pb-2">
+          <div className="px-5 pb-1 pt-5 sm:px-6"><SectionHeading title="진행 중인 작업" /></div>
+          {ongoing.length ? ongoing.map((task) => <button type="button" key={task.id} onClick={() => onNavigate("tasks")} className={`${rowClass} sm:px-6`}><span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${toneClasses(taskStatus(task) === "in-progress" ? "sky" : "violet", true)}`}><Icon name="briefcase" size={17} /></span><span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-bold text-ink">{task.title}</span><span className="mt-0.5 block truncate text-xs text-faint">{[taskDueDate(task) ? `마감 ${dateText(taskDueDate(task))}` : "마감일 미정", task.amount ? currency(task.amount) : ""].filter(Boolean).join(" · ")}</span></span><StatusBadge status={taskStatus(task)} /></button>) : <p className="px-5 pb-3 pt-2 text-sm leading-6 text-faint sm:px-6">진행 중인 작업이 없어요.</p>}
         </section>}
       </div>
     </div>
@@ -1187,7 +1114,6 @@ function TransactionsPanel({
   setYear,
   onAdd,
   onOpenDetail,
-  onOpenImport,
 }: {
   records: FinanceRecord[];
   shared: boolean;
@@ -1197,15 +1123,20 @@ function TransactionsPanel({
   setYear: (value: string) => void;
   onAdd: (kind?: EntryKind) => void;
   onOpenDetail: (record: FinanceRecord) => void;
-  onOpenImport: () => void;
 }) {
   const [range, setRange] = useState<"month" | "year">("month");
   const [kind, setKind] = useState<"all" | EntryKind>("all");
   const [source, setSource] = useState("전체 출처");
   const [query, setQuery] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
   const transactionKinds: EntryKind[] = shared ? ["expense", "income"] : ["expense", "income", "salary", "side-income"];
   const subLabel = (record: FinanceRecord) =>
-    [categorySubLabel(entryLabels[record.kind], record.category), record.recordedBy && `${record.recordedBy} 기록`].filter(Boolean).join(" · ");
+    [categorySubLabel(entryLabels[record.kind], record.category) || entryLabels[record.kind], record.recordedBy && `${record.recordedBy} 기록`].filter(Boolean).join(" · ");
+  /** Where the money came from or went, unless the line already says so. */
+  const sourceLabel = (record: FinanceRecord) => {
+    const value = record.source || record.account;
+    return value && !subLabel(record).split(" · ").includes(value) ? value : "";
+  };
   const transactionRecords = records.filter((record) => transactionKinds.includes(record.kind));
   const sourceOptions = ["전체 출처", ...new Set(transactionRecords.map(record => record.source).filter((value): value is string => Boolean(value)))];
   const visible = transactionRecords.filter((record) => {
@@ -1217,38 +1148,44 @@ function TransactionsPanel({
   });
   const income = visible.filter((record) => record.kind !== "expense").reduce((sum, record) => sum + record.amount, 0);
   const expense = visible.filter((record) => record.kind === "expense").reduce((sum, record) => sum + record.amount, 0);
+  // Records arrive newest first, so each day's rows are already together.
+  const days = visible.reduce<{ date: string; items: FinanceRecord[] }[]>((groups, record) => {
+    const last = groups.at(-1);
+    if (last?.date === record.date) last.items.push(record);
+    else groups.push({ date: record.date, items: [record] });
+    return groups;
+  }, []);
+  const activeFilters = Number(kind !== "all") + Number(source !== "전체 출처");
+  const segment = (active: boolean) => `min-h-11 rounded-full px-4 text-sm transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:min-h-10 ${active ? "bg-surface-strong font-bold text-ink shadow-sm" : "text-muted hover:text-ink"}`;
+  const periodClass = "h-11 min-w-0 rounded-full border border-line bg-field px-4 text-sm text-body outline-none focus:border-focus focus:ring-2 focus:ring-focus/20 lg:h-10";
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <div className="rounded-3xl border border-emerald-400/15 bg-emerald-500/[0.05] px-4 py-2"><p className="text-xs text-emerald-200/70">조회 기간 수입</p><p className="mt-1 text-base font-semibold tabular-nums text-emerald-100">{currency(income)}</p></div>
-        <div className="rounded-3xl border border-rose-400/15 bg-rose-500/[0.05] px-4 py-2"><p className="text-xs text-rose-200/70">조회 기간 지출</p><p className="mt-1 text-base font-semibold tabular-nums text-rose-100">{currency(expense)}</p></div>
-        <div className="rounded-3xl border border-line bg-card px-4 py-2"><p className="text-xs text-faint">순현금 흐름</p><p className={`mt-1 text-base font-semibold tabular-nums ${income >= expense ? "text-sky-100" : "text-rose-100"}`}>{income >= expense ? "+" : "−"}{currency(Math.abs(income - expense))}</p></div>
-      </div>
-      <section className="rounded-3xl border border-line bg-card">
-        <div className="flex flex-col gap-3 border-b border-line p-4 sm:px-5 sm:py-3">
-          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex items-center gap-1 rounded-2xl bg-card-strong p-1" role="group" aria-label="조회 범위">
-              <button type="button" onClick={() => setRange("month")} aria-pressed={range === "month"} className={`min-h-11 rounded-xl px-3 py-2 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:min-h-0 ${range === "month" ? "bg-emerald-400/20 text-ink shadow-sm text-ink" : "text-faint hover:text-ink"}`}>월별</button>
-              <button type="button" onClick={() => setRange("year")} aria-pressed={range === "year"} className={`min-h-11 rounded-xl px-3 py-2 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:min-h-0 ${range === "year" ? "bg-emerald-400/20 text-ink shadow-sm text-ink" : "text-faint hover:text-ink"}`}>연간</button>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {range === "month" ? <input aria-label="조회 월" type="month" value={month} onChange={(event) => { if (event.target.value) setMonth(event.target.value); }} className="h-11 rounded-xl border border-line bg-field px-3 text-xs text-body outline-none focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/15 lg:h-9" /> : <select aria-label="조회 연도" value={year} onChange={(event) => setYear(event.target.value)} className="h-11 rounded-xl border border-line bg-field px-3 text-xs text-body outline-none focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/15 lg:h-9"><option>{year}</option><option>{String(Number(year) - 1)}</option><option>{String(Number(year) + 1)}</option></select>}
-              {!shared && <button type="button" onClick={onOpenImport} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-sky-400/20 px-3 text-xs font-medium text-sky-200 transition hover:bg-sky-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:h-9"><Icon name="upload" size={14} /> 가져오기</button>}
-              <button type="button" onClick={() => onAdd("expense")} className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-400 px-3 text-xs font-semibold text-slate-950 transition hover:bg-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 lg:h-9"><Icon name="plus" size={14} /> 내역 추가</button>
-            </div>
+    <div className="space-y-4">
+      <section aria-label="조회 조건과 합계" className="soft-card p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1 rounded-full bg-card-strong p-1" role="group" aria-label="조회 범위">
+            <button type="button" onClick={() => setRange("month")} aria-pressed={range === "month"} className={segment(range === "month")}>월별</button>
+            <button type="button" onClick={() => setRange("year")} aria-pressed={range === "year"} className={segment(range === "year")}>연간</button>
           </div>
-          <div className="flex flex-col gap-2 md:flex-row md:items-center">
-            <label className="relative flex-1"><span className="sr-only">내역 검색</span><Icon name="search" size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-faint" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="내역, 카테고리, 출처 검색" className="h-11 w-full rounded-2xl border border-line bg-field pl-9 pr-3 text-xs text-body outline-none placeholder:text-faint focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/15 lg:h-9" /></label>
-            <div className="flex gap-2"><SelectField compact id="transaction-kind" label="유형" value={kind === "all" ? "전체 유형" : entryLabels[kind]} onChange={(value) => setKind(value === "전체 유형" ? "all" : (Object.keys(entryLabels) as EntryKind[]).find((entryKind) => entryLabels[entryKind] === value) || "all")} options={["전체 유형", ...transactionKinds.map((entryKind) => entryLabels[entryKind])]} /><SelectField compact id="transaction-source" label="출처" value={source} onChange={setSource} options={sourceOptions} /></div>
-          </div>
+          {range === "month" ? <input aria-label="조회 월" type="month" value={month} onChange={(event) => { if (event.target.value) setMonth(event.target.value); }} className={`${periodClass} flex-1 sm:flex-none`} /> : <select aria-label="조회 연도" value={year} onChange={(event) => setYear(event.target.value)} className={periodClass}><option>{year}</option><option>{String(Number(year) - 1)}</option><option>{String(Number(year) + 1)}</option></select>}
         </div>
-        <div className="hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[680px] text-left text-sm"><caption className="sr-only">수입·지출 내역</caption><thead className="border-b border-line text-[11px] text-faint"><tr><th scope="col" className="px-5 py-2.5 font-medium">날짜</th><th scope="col" className="px-3 py-2.5 font-medium">유형</th><th scope="col" className="px-3 py-2.5 font-medium">내역</th><th scope="col" className="px-3 py-2.5 font-medium">출처·수단</th><th scope="col" className="px-3 py-2.5 text-right font-medium">금액</th><th scope="col" className="px-5 py-2.5 text-right font-medium">상세</th></tr></thead><tbody className="divide-y divide-line">{visible.map((record) => <tr key={record.id} className="group transition hover:bg-card-soft"><td className="whitespace-nowrap px-5 py-2 text-xs tabular-nums text-faint">{dateText(record.date)}</td><td className="px-3 py-2"><KindBadge record={record} shared={shared} /></td><td className="px-3 py-2"><p className="font-medium text-body">{record.title}</p>{subLabel(record) && <p className="mt-0.5 text-xs text-faint">{subLabel(record)}</p>}</td><td className="px-3 py-2 text-xs text-muted">{record.source || record.account || "—"}</td><td className={`whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums ${record.kind === "expense" ? "text-rose-200" : "text-emerald-200"}`}>{record.kind === "expense" ? "−" : "+"}{currency(record.amount)}</td><td className="px-5 py-2 text-right"><button type="button" onClick={() => onOpenDetail(record)} className="inline-flex h-11 w-11 items-center justify-center rounded-xl p-2 text-faint opacity-70 transition hover:bg-card-strong hover:text-ink focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:h-8 lg:w-8" aria-label={`${record.title} 상세 보기`}><Icon name="more" size={17} /></button></td></tr>)}</tbody></table>
+        <div className="mt-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-2 px-1">
+          <div><p className="text-sm text-muted">{range === "month" ? shortMonth(month) : `${year}년`} 남은 돈</p><p className={`mt-0.5 whitespace-nowrap text-[clamp(1.5rem,7.5vw,1.875rem)] font-extrabold tabular-nums ${income >= expense ? "text-ink" : "text-rose-200"}`}>{income >= expense ? "+" : "−"}{currency(Math.abs(income - expense))}</p></div>
+          <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums"><span className="text-emerald-200">수입 <b className="font-bold">{currency(income)}</b></span><span className="text-rose-200">지출 <b className="font-bold">{currency(expense)}</b></span></p>
         </div>
-        <div className="divide-y divide-line md:hidden">{visible.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-start gap-3 px-4 py-4 text-left transition hover:bg-card focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-300"><span className={`mt-0.5 flex h-9 w-9 items-center justify-center rounded-2xl ${toneClasses(entryTones[record.kind], true)}`}><Icon name={entryIcons[record.kind]} size={16} /></span><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-3"><span className="truncate text-sm font-medium text-body">{record.title}</span><span className={`shrink-0 text-sm font-semibold tabular-nums ${record.kind === "expense" ? "text-rose-200" : "text-emerald-200"}`}>{record.kind === "expense" ? "−" : "+"}{currency(record.amount)}</span></span><span className="mt-1 block text-[11px] text-faint">{[dateText(record.date), entryLabels[record.kind], subLabel(record)].filter(Boolean).join(" · ")}</span></span></button>)}</div>
-        {!visible.length && <div className="p-4 sm:p-5"><EmptyState icon="search" title="조건에 맞는 내역이 없습니다" description="조회 기간이나 필터를 바꾸거나, 새 내역을 추가해보세요." action={<button type="button" onClick={() => onAdd("expense")} className="min-h-11 rounded-2xl bg-emerald-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 lg:min-h-0">내역 추가</button>} /></div>}
-        <div className="border-t border-line px-4 py-2 text-[11px] text-faint sm:px-5">총 {visible.length}건 · 금액은 원화 기준으로 표시됩니다.</div>
+        <div className="mt-4 flex gap-2">
+          <label className="relative min-w-0 flex-1"><span className="sr-only">내역 검색</span><Icon name="search" size={16} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-faint" /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="내역, 카테고리, 출처 검색" className="h-11 w-full rounded-full border border-line bg-field pl-10 pr-4 text-sm text-body outline-none placeholder:text-faint focus:border-focus focus:ring-2 focus:ring-focus/20 lg:h-10" /></label>
+          <button type="button" aria-expanded={showFilters} aria-controls="transaction-filters" onClick={() => setShowFilters((value) => !value)} className={`${quietButton} shrink-0 md:hidden`}><Icon name="filter" size={15} /> 필터{activeFilters ? ` ${activeFilters}` : ""}</button>
+        </div>
+        <div id="transaction-filters" className={`mt-2 gap-2 md:flex ${showFilters ? "flex" : "hidden"}`}><SelectField compact id="transaction-kind" label="유형" value={kind === "all" ? "전체 유형" : entryLabels[kind]} onChange={(value) => setKind(value === "전체 유형" ? "all" : (Object.keys(entryLabels) as EntryKind[]).find((entryKind) => entryLabels[entryKind] === value) || "all")} options={["전체 유형", ...transactionKinds.map((entryKind) => entryLabels[entryKind])]} /><SelectField compact id="transaction-source" label="출처" value={source} onChange={setSource} options={sourceOptions} /></div>
+      </section>
+      <section aria-label="내역" className="soft-card overflow-hidden py-2">
+        {days.map(({ date, items }) => <div key={date}>
+          <p className="px-5 pb-1 pt-4 text-xs font-bold text-faint sm:px-6">{dayText(date)}</p>
+          {items.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-center gap-3 px-5 py-3 text-left transition hover:bg-card-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-6"><span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${toneClasses(entryTones[record.kind], true)}`}><Icon name={entryIcons[record.kind]} size={17} /></span><span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-bold text-ink">{record.title}</span><span className="mt-0.5 block truncate text-xs text-faint">{subLabel(record)}{sourceLabel(record) && <span className="hidden md:inline"> · {sourceLabel(record)}</span>}</span></span><span className={`shrink-0 text-[15px] font-extrabold tabular-nums ${record.kind === "expense" ? "text-rose-200" : "text-emerald-200"}`}>{record.kind === "expense" ? "−" : "+"}{currency(record.amount)}</span></button>)}
+        </div>)}
+        {!visible.length && <div className="p-3 sm:p-4"><EmptyState icon="search" title="조건에 맞는 내역이 없습니다" description="조회 기간이나 필터를 바꾸거나, 새 내역을 추가해보세요." action={<button type="button" onClick={() => onAdd("expense")} className={primaryButton}>내역 추가</button>} /></div>}
+        {visible.length > 0 && <p className="px-5 pb-2 pt-3 text-xs text-faint sm:px-6">총 {visible.length}건</p>}
       </section>
     </div>
   );
@@ -1273,7 +1210,7 @@ function AssetsPanel({
   const [status, setStatus] = useState("전체 상태");
   const assets = records.filter((record) => record.kind === "savings" || record.kind === "stock-order");
   const institutionOptions = ["전체 기관", ...new Set(assets.map(record => record.institution).filter((value): value is string => Boolean(value)))];
-  // The tiles report the year's assets; only the list below narrows by status.
+  // The summary reports the year's assets; only the list below narrows by status.
   const scoped = assets.filter((record) => {
     if (!isAssetInYear({ ...record, recurring: record.kind === "savings" }, year)) return false;
     if (institution !== "전체 기관" && record.institution !== institution) return false;
@@ -1287,23 +1224,37 @@ function AssetsPanel({
   const visibleTotals = totalByCurrency(scoped.filter(record => record.kind === "savings" && record.status !== "closed"));
   const savings = totalByCurrency(scoped.filter((record) => record.kind === "savings" && record.status === "closed")).base;
   const stockTotals = totalByCurrency(scoped.filter((record) => record.kind === "stock-order"));
-  const stocks = stockTotals.base;
   const foreignNote = (foreign: typeof visibleTotals.foreign) =>
     foreign.length ? `${foreign.map((entry) => `${entry.code} ${entry.count}건`).join(" · ")} 별도` : "";
-  const totalNote = foreignNote(visibleTotals.foreign);
-  const stockNote = foreignNote(stockTotals.foreign);
   const sharedTotals = sharedAssetTotals(scoped);
   const maturities = assets.filter((record) => record.kind === "savings" && record.maturityDate && record.status !== "closed").sort((left, right) => (left.maturityDate || "").localeCompare(right.maturityDate || ""));
+  const summary: { label: string; amount: number; note?: string } = shared
+    ? { label: "함께 모으는 돈", amount: sharedTotals.savings + sharedTotals.gye }
+    : { label: "운영 계좌 잔액", amount: visibleTotals.base, note: foreignNote(visibleTotals.foreign) };
+  const breakdown: { label: string; amount: number; note?: string }[] = shared
+    ? [{ label: "적금에 모은 금액", amount: sharedTotals.savings }, { label: "계에 낸 금액", amount: sharedTotals.gye }, { label: "받을 곗돈", amount: sharedTotals.payout }]
+    : [{ label: "종료 계좌 기록", amount: savings }, { label: "주식 주문 누적", amount: stockTotals.base, note: foreignNote(stockTotals.foreign) }];
+  const filterClass = "h-11 rounded-full border border-line bg-field px-4 text-sm text-body outline-none focus:border-focus focus:ring-2 focus:ring-focus/20 lg:h-10";
 
   return (
-    <div className="space-y-5">
-      {shared ? <div className="grid gap-3 sm:grid-cols-3"><div className="flex items-baseline justify-between gap-3 rounded-3xl border border-sky-400/15 bg-sky-500/[0.05] px-4 py-3 sm:block sm:p-4"><p className="break-keep text-xs text-sky-200/70">적금에 모은 금액</p><p className="whitespace-nowrap text-xl font-semibold tabular-nums text-sky-100 sm:mt-2">{currency(sharedTotals.savings)}</p></div><div className="flex items-baseline justify-between gap-3 rounded-3xl border border-emerald-400/15 bg-emerald-500/[0.05] px-4 py-3 sm:block sm:p-4"><p className="break-keep text-xs text-emerald-200/70">계에 낸 금액</p><p className="whitespace-nowrap text-xl font-semibold tabular-nums text-emerald-100 sm:mt-2">{currency(sharedTotals.gye)}</p></div><div className="flex items-baseline justify-between gap-3 rounded-3xl border border-amber-400/15 bg-amber-500/[0.05] px-4 py-3 sm:block sm:p-4"><p className="break-keep text-xs text-amber-200/70">받을 곗돈</p><p className="whitespace-nowrap text-xl font-semibold tabular-nums text-amber-100 sm:mt-2">{currency(sharedTotals.payout)}</p></div></div> : <div className="grid grid-cols-2 gap-3 sm:grid-cols-3"><div className="rounded-3xl border border-sky-400/15 bg-sky-500/[0.05] p-4"><p className="text-xs text-sky-200/70">운영 계좌 잔액</p><p className="mt-2 text-xl font-semibold tabular-nums text-sky-100">{currency(visibleTotals.base)}</p>{totalNote && <p className="mt-1 text-[11px] text-sky-200/70">{totalNote}</p>}</div><div className="rounded-3xl border border-emerald-400/15 bg-emerald-500/[0.05] p-4"><p className="text-xs text-emerald-200/70">종료 계좌 기록</p><p className="mt-2 text-xl font-semibold tabular-nums text-emerald-100">{currency(savings)}</p></div><div className="rounded-3xl border border-violet-400/15 bg-violet-500/[0.05] p-4"><p className="text-xs text-violet-200/70">주식 주문 누적</p><p className="mt-2 text-xl font-semibold tabular-nums text-violet-100">{currency(stocks)}</p>{stockNote && <p className="mt-1 text-[11px] text-violet-200/70">{stockNote}</p>}</div></div>}
-      <section className="rounded-3xl border border-line bg-card">
-        <div className="flex flex-col gap-4 border-b border-line p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-faint">Portfolio</p><h2 className="mt-1 text-lg font-semibold text-ink">자산 목록</h2></div><div className="flex flex-wrap gap-2"><select aria-label="자산 연도" value={year} onChange={(event) => setYear(event.target.value)} className="h-11 rounded-xl border border-line bg-field px-3 text-xs text-body outline-none focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/15 lg:h-9"><option>{year}</option><option>{String(Number(year) - 1)}</option><option>{String(Number(year) + 1)}</option></select><button type="button" onClick={() => onAdd("savings")} className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-sky-400 px-3 text-xs font-semibold text-slate-950 transition hover:bg-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-200 lg:h-9"><Icon name="plus" size={14} /> 자산 추가</button></div></div><div className="flex flex-wrap items-center gap-2"><SelectField compact="sm" id="asset-institution" label="기관" value={institution} onChange={setInstitution} options={institutionOptions} /><SelectField compact="sm" id="asset-status" label="상태" value={status === "전체 상태" ? "전체 상태" : assetStatusLabels[status as AssetStatus]} onChange={(value) => setStatus(value === "전체 상태" ? "전체 상태" : (Object.keys(assetStatusLabels) as AssetStatus[]).find((assetStatus) => assetStatusLabels[assetStatus] === value) || "전체 상태")} options={["전체 상태", ...Object.values(assetStatusLabels)]} /></div></div>
-        <div className="divide-y divide-line">{visible.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-center gap-3 px-4 py-4 text-left transition hover:bg-card-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300 sm:px-5"><span className={`flex h-10 w-10 items-center justify-center rounded-3xl ${toneClasses(entryTones[record.kind], true)}`}><Icon name={recordIcon(record)} size={17} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-body">{record.title}</span><span className="mt-1 block truncate text-xs text-faint">{shared ? [sharedAssetLabel(record), record.institution].filter(Boolean).join(" · ") : `${record.institution || "기관 미입력"} · ${record.account || record.ticker || entryLabels[record.kind]}`}</span></span><span className="hidden sm:block">{record.kind === "stock-order" ? record.side && <SideBadge side={record.side} /> : <StatusBadge status={record.status} />}</span><span className="text-right"><span className="block text-sm font-semibold tabular-nums text-ink">{currency(record.amount, record.currency)}</span><span className="mt-1 block text-[11px] text-faint">{record.maturityDate ? `${isGye(record) ? "수령" : "만기"} ${dateText(record.maturityDate)}` : dateText(record.date)}</span></span></button>)}{!visible.length && <div className="p-4 sm:p-5"><EmptyState icon="pie-chart" title="조건에 맞는 자산이 없습니다" description="자산 기록을 추가하거나 필터를 조정해보세요." action={<button type="button" onClick={() => onAdd("savings")} className="min-h-11 rounded-2xl bg-sky-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-200 lg:min-h-0">자산 추가</button>} /></div>}</div>
-        <div className="border-t border-line px-4 py-3 text-[11px] text-faint sm:px-5">총 {visible.length}개 · 상세를 누르면 수정·삭제할 수 있습니다.</div>
+    <div className="space-y-4 lg:space-y-6">
+      <section aria-label="자산 요약" className="soft-card p-5 sm:p-6">
+        <p className="text-sm text-muted">{summary.label}</p>
+        <p className="mt-1 whitespace-nowrap text-[clamp(1.5rem,7.5vw,2.25rem)] font-extrabold leading-tight tabular-nums text-ink">{currency(summary.amount)}</p>
+        {summary.note && <p className="mt-1 text-xs text-faint">{summary.note}</p>}
+        <dl className="mt-4 space-y-2.5 border-t border-line pt-4">{breakdown.map((item) => <div key={item.label} className="flex items-baseline justify-between gap-3 text-sm"><dt className="break-keep text-muted">{item.label}{item.note && <span className="ml-2 text-xs text-faint">{item.note}</span>}</dt><dd className="whitespace-nowrap font-bold tabular-nums text-body">{currency(item.amount)}</dd></div>)}</dl>
       </section>
-      <section className="rounded-3xl border border-amber-400/15 bg-amber-500/[0.04] p-5 sm:p-6"><SectionHeading eyebrow="Maturity watch" title={shared ? "만기·곗돈 일정" : "만기 일정"} /><div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{maturities.slice(0, 6).map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="rounded-3xl border border-amber-300/15 bg-card-soft px-3.5 py-3 text-left transition hover:border-amber-300/35 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"><div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium text-amber-100">{record.title}</span><Icon name="chevron-right" size={14} className="text-amber-200/60" /></div><p className="mt-2 text-xs text-amber-100/60">{dateText(record.maturityDate)} · {formatRelativeDue(record.maturityDate || record.date)}</p></button>)}{!maturities.length && <p className="text-xs text-faint">{shared ? "등록된 일정이 없습니다. 적금 만기일이나 곗돈 받는 날을 추가해보세요." : "등록된 만기 일정이 없습니다. 예금·적금에 만기일을 추가해보세요."}</p>}</div></section>
+      <section className="soft-card overflow-hidden pb-2">
+        <div className="flex flex-col gap-3 p-4 pb-2 sm:p-5 sm:pb-3"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="px-1 text-lg font-extrabold text-ink">자산 목록</h2><div className="flex flex-wrap gap-2"><select aria-label="자산 연도" value={year} onChange={(event) => setYear(event.target.value)} className={filterClass}><option>{year}</option><option>{String(Number(year) - 1)}</option><option>{String(Number(year) + 1)}</option></select><button type="button" onClick={() => onAdd("savings")} className={primaryButton}><Icon name="plus" size={15} /> 자산 추가</button></div></div><div className="flex flex-wrap items-center gap-2"><SelectField compact id="asset-institution" label="기관" value={institution} onChange={setInstitution} options={institutionOptions} /><SelectField compact id="asset-status" label="상태" value={status === "전체 상태" ? "전체 상태" : assetStatusLabels[status as AssetStatus]} onChange={(value) => setStatus(value === "전체 상태" ? "전체 상태" : (Object.keys(assetStatusLabels) as AssetStatus[]).find((assetStatus) => assetStatusLabels[assetStatus] === value) || "전체 상태")} options={["전체 상태", ...Object.values(assetStatusLabels)]} /></div></div>
+        {visible.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-center gap-3 px-5 py-3 text-left transition hover:bg-card-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-6"><span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${toneClasses(isGye(record) ? "amber" : entryTones[record.kind], true)}`}><Icon name={recordIcon(record)} size={17} /></span><span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-bold text-ink">{record.title}</span><span className="mt-0.5 block truncate text-xs text-faint">{shared ? [sharedAssetLabel(record), record.institution].filter(Boolean).join(" · ") : `${record.institution || "기관 미입력"} · ${record.account || record.ticker || entryLabels[record.kind]}`}</span></span><span className="hidden sm:block">{record.kind === "stock-order" ? record.side && <SideBadge side={record.side} /> : <StatusBadge status={record.status} />}</span><span className="shrink-0 text-right"><span className="block text-[15px] font-extrabold tabular-nums text-ink">{currency(record.amount, record.currency)}</span><span className="mt-0.5 block text-xs text-faint">{record.maturityDate ? `${isGye(record) ? "수령" : "만기"} ${dateText(record.maturityDate)}` : dateText(record.date)}</span></span></button>)}
+        {!visible.length && <div className="p-3 sm:p-4"><EmptyState icon="pie-chart" title="조건에 맞는 자산이 없습니다" description="자산 기록을 추가하거나 필터를 조정해보세요." action={<button type="button" onClick={() => onAdd("savings")} className={primaryButton}>자산 추가</button>} /></div>}
+        {visible.length > 0 && <p className="px-5 pb-2 pt-3 text-xs text-faint sm:px-6">총 {visible.length}개</p>}
+      </section>
+      <section className="soft-card overflow-hidden pb-2">
+        <div className="px-5 pb-1 pt-5 sm:px-6"><SectionHeading title={shared ? "만기·곗돈 일정" : "만기 일정"} /></div>
+        {maturities.slice(0, 6).map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-center gap-3 px-5 py-3 text-left transition hover:bg-card-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus sm:px-6"><span className="min-w-0 flex-1"><span className="block truncate text-[15px] font-bold text-ink">{record.title}</span><span className="mt-0.5 block text-xs text-faint">{dateText(record.maturityDate)}</span></span><span className={`shrink-0 rounded-full px-3 py-1 text-xs font-bold ${toneClasses("amber", true)}`}>{formatRelativeDue(record.maturityDate || record.date)}</span><Icon name="chevron-right" size={15} className="shrink-0 text-faint" /></button>)}
+        {!maturities.length && <p className="px-5 pb-3 pt-2 text-sm leading-6 text-faint sm:px-6">{shared ? "등록된 일정이 없습니다. 적금 만기일이나 곗돈 받는 날을 추가해보세요." : "등록된 만기 일정이 없습니다. 예금·적금에 만기일을 추가해보세요."}</p>}
+      </section>
     </div>
   );
 }
@@ -1380,9 +1331,9 @@ function TaskEditModal({
   };
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim p-0 backdrop-blur-sm sm:items-center sm:p-6">
-      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="task-edit-title" className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-line-strong bg-surface shadow-2xl shadow-black/50 sm:max-h-[90vh] sm:rounded-3xl">
-        <div className="flex items-start justify-between border-b border-line px-5 py-5 sm:px-7"><div><p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300/80">작업 상세</p><h2 id="task-edit-title" className="mt-1 text-xl font-semibold text-ink">작업 수정</h2><p className="mt-1 text-xs text-faint">마감일과 작업 상태를 수정합니다.</p></div><button type="button" onClick={onClose} aria-label="작업 수정 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl p-2 text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:h-10 lg:w-10"><Icon name="close" size={20} /></button></div>
-        <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-5 sm:px-7 sm:py-6"><fieldset disabled={saving} className="min-w-0"><div className="grid gap-4 sm:grid-cols-2"><div className="sm:col-span-2"><FieldLabel htmlFor="edit-task-title" required>작업명</FieldLabel><input id="edit-task-title" required maxLength={300} value={draft.title} onChange={(event) => update("title", event.target.value)} className={fieldClass} aria-invalid={Boolean(validationError)} aria-describedby={validationError ? "task-validation-error" : undefined} /></div><div><FieldLabel htmlFor="edit-task-category">카테고리</FieldLabel><div className="relative"><select id="edit-task-category" value={categoryName} onChange={(event) => update("category", categories.find(category => category.name === event.target.value)?.id ?? event.target.value)} className={selectClass}>{[...new Set([...categoryOptions, categoryName].filter(Boolean))].map((category) => <option key={category} value={category} className="bg-surface">{category}</option>)}</select><Icon name="chevron-down" size={15} className="pointer-events-none absolute right-3 top-[34px] text-faint" /></div></div><div><FieldLabel htmlFor="edit-task-date">마감일</FieldLabel><input id="edit-task-date" type="date" value={draft.dueDate} onChange={(event) => update("dueDate", event.target.value)} className={fieldClass} /></div><div><FieldLabel htmlFor="edit-task-amount">예상 금액</FieldLabel><input id="edit-task-amount" type="number" min="0" max="1000000000000" value={draft.amount} onChange={(event) => update("amount", event.target.value)} className={`${fieldClass} text-right tabular-nums`} placeholder="0" /></div><div><FieldLabel htmlFor="edit-task-sent">발송일</FieldLabel><input id="edit-task-sent" type="date" value={draft.sentAt} onChange={(event) => update("sentAt", event.target.value)} className={fieldClass} /></div><div><FieldLabel htmlFor="edit-task-status">상태</FieldLabel><div className="relative"><select id="edit-task-status" value={draft.status} onChange={(event) => update("status", event.target.value as WorkStatus)} className={selectClass}>{draft.status === "cancelled" && <option value="cancelled" disabled>취소</option>}{taskStatusOptions.map((status) => <option key={status} value={status} className="bg-surface">{taskStatusLabels[status]}</option>)}</select><Icon name="chevron-down" size={15} className="pointer-events-none absolute right-3 top-[34px] text-faint" /></div></div><div className="sm:col-span-2"><FieldLabel htmlFor="edit-task-note">메모</FieldLabel><textarea id="edit-task-note" rows={3} value={draft.note} onChange={(event) => update("note", event.target.value)} className={`${fieldClass} h-auto resize-none py-3`} placeholder="작업 메모" /></div></div>{validationError && <p id="task-validation-error" role="alert" className="mt-4 flex items-center gap-2 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-3 py-2.5 text-xs text-rose-200"><Icon name="info" size={15} />{validationError}</p>}<FormError message={error} /><div className="mt-6 flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-end"><button type="button" onClick={onClose} className="h-11 rounded-2xl px-5 text-sm text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300">취소</button><button type="submit" disabled={saving} className="inline-flex h-11 items-center justify-center gap-2 rounded-2xl bg-sky-400 px-6 text-sm font-semibold text-slate-950 hover:bg-sky-300 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-200">{saving && <Icon name="refresh" size={16} className="animate-spin" />}변경 저장</button></div></fieldset></form>
+      <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="task-edit-title" className="flex max-h-[94vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-[32px] bg-surface shadow-2xl shadow-black/25 sm:max-h-[90vh] sm:rounded-[32px]">
+        <div className="flex items-start justify-between border-b border-line px-5 py-5 sm:px-7"><div><h2 id="task-edit-title" className="mt-1 text-xl font-semibold text-ink">작업 수정</h2><p className="mt-1 text-xs text-faint">마감일과 작업 상태를 수정합니다.</p></div><button type="button" onClick={onClose} aria-label="작업 수정 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full p-2 text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:h-10 lg:w-10"><Icon name="close" size={20} /></button></div>
+        <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-5 sm:px-7 sm:py-6"><fieldset disabled={saving} className="min-w-0"><div className="grid gap-4 sm:grid-cols-2"><div className="sm:col-span-2"><FieldLabel htmlFor="edit-task-title" required>작업명</FieldLabel><input id="edit-task-title" required maxLength={300} value={draft.title} onChange={(event) => update("title", event.target.value)} className={fieldClass} aria-invalid={Boolean(validationError)} aria-describedby={validationError ? "task-validation-error" : undefined} /></div><div><FieldLabel htmlFor="edit-task-category">카테고리</FieldLabel><div className="relative"><select id="edit-task-category" value={categoryName} onChange={(event) => update("category", categories.find(category => category.name === event.target.value)?.id ?? event.target.value)} className={selectClass}>{[...new Set([...categoryOptions, categoryName].filter(Boolean))].map((category) => <option key={category} value={category} className="bg-surface">{category}</option>)}</select><Icon name="chevron-down" size={15} className="pointer-events-none absolute bottom-[16.5px] right-3 text-faint" /></div></div><div><FieldLabel htmlFor="edit-task-date">마감일</FieldLabel><input id="edit-task-date" type="date" value={draft.dueDate} onChange={(event) => update("dueDate", event.target.value)} className={fieldClass} /></div><div><FieldLabel htmlFor="edit-task-amount">예상 금액</FieldLabel><input id="edit-task-amount" type="number" min="0" max="1000000000000" value={draft.amount} onChange={(event) => update("amount", event.target.value)} className={`${fieldClass} text-right tabular-nums`} placeholder="0" /></div><div><FieldLabel htmlFor="edit-task-sent">발송일</FieldLabel><input id="edit-task-sent" type="date" value={draft.sentAt} onChange={(event) => update("sentAt", event.target.value)} className={fieldClass} /></div><div><FieldLabel htmlFor="edit-task-status">상태</FieldLabel><div className="relative"><select id="edit-task-status" value={draft.status} onChange={(event) => update("status", event.target.value as WorkStatus)} className={selectClass}>{draft.status === "cancelled" && <option value="cancelled" disabled>취소</option>}{taskStatusOptions.map((status) => <option key={status} value={status} className="bg-surface">{taskStatusLabels[status]}</option>)}</select><Icon name="chevron-down" size={15} className="pointer-events-none absolute bottom-[16.5px] right-3 text-faint" /></div></div><div className="sm:col-span-2"><FieldLabel htmlFor="edit-task-note">메모</FieldLabel><textarea id="edit-task-note" rows={3} value={draft.note} onChange={(event) => update("note", event.target.value)} className={`${fieldClass} h-auto resize-none py-3`} placeholder="작업 메모" /></div></div>{validationError && <p id="task-validation-error" role="alert" className="mt-4 flex items-center gap-2 rounded-2xl bg-rose-400/20 px-3 py-2.5 text-xs text-rose-200"><Icon name="info" size={15} />{validationError}</p>}<FormError message={error} /><div className="mt-6 flex flex-col-reverse gap-2 border-t border-line pt-5 sm:flex-row sm:justify-end"><button type="button" onClick={onClose} className="h-11 rounded-full px-5 text-sm text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">취소</button><button type="submit" disabled={saving} className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-primary px-6 text-sm font-semibold text-primary-ink hover:bg-primary-strong disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">{saving && <Icon name="refresh" size={16} className="animate-spin" />}변경 저장</button></div></fieldset></form>
       </div>
     </div>
   );
@@ -1408,13 +1359,13 @@ function TaskDetailModal({
     ["예상 금액", task.amount === undefined ? "미입력" : currency(task.amount)],
     ["발송일", task.sentAt ? dateText(task.sentAt) : "미입력"],
   ];
-  return <div className="fixed inset-0 z-40 flex items-end justify-center bg-scrim p-0 backdrop-blur-sm sm:items-center sm:p-6"><div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="task-detail-title" className="w-full max-w-lg overflow-hidden rounded-t-3xl border border-line-strong bg-surface shadow-2xl shadow-black/50 sm:rounded-3xl"><div className="flex items-start justify-between border-b border-line px-5 py-5 sm:px-7"><div><p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-sky-300/80">작업 상세</p><h2 id="task-detail-title" className="mt-2 text-xl font-semibold text-ink">{task.title}</h2><div className="mt-2"><StatusBadge status={taskStatus(task)} /></div></div><button type="button" onClick={onClose} aria-label="작업 상세 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl p-2 text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:h-10 lg:w-10"><Icon name="close" size={20} /></button></div><div className="px-5 py-5 sm:px-7"><dl className="divide-y divide-line rounded-3xl border border-line bg-card-soft px-4">{details.map(([label, value]) => <div key={label} className="flex items-center justify-between gap-4 py-3 text-sm"><dt className="text-faint">{label}</dt><dd className="text-right text-body">{value}</dd></div>)}</dl>{(task.memo || task.description) && <p className="mt-4 rounded-3xl bg-card px-4 py-3 text-sm leading-6 text-muted">{task.memo || task.description}</p>}<div className="mt-5 flex gap-2"><button type="button" onClick={() => onDelete(task)} className="inline-flex h-11 items-center gap-2 rounded-2xl border border-rose-400/20 px-4 text-sm font-medium text-rose-200 hover:bg-rose-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"><Icon name="trash" size={16} /> 삭제</button><button type="button" onClick={() => onEdit(task)} className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-2xl bg-card-strong px-4 text-sm font-medium text-ink hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><Icon name="edit" size={16} /> 수정</button></div></div></div></div>;
+  return <div className="fixed inset-0 z-40 flex items-end justify-center bg-scrim p-0 backdrop-blur-sm sm:items-center sm:p-6"><div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="task-detail-title" className="w-full max-w-lg overflow-hidden rounded-t-[32px] bg-surface shadow-2xl shadow-black/25 sm:rounded-[32px]"><div className="flex items-start justify-between border-b border-line px-5 py-5 sm:px-7"><div><h2 id="task-detail-title" className="mt-2 text-xl font-semibold text-ink">{task.title}</h2><div className="mt-2"><StatusBadge status={taskStatus(task)} /></div></div><button type="button" onClick={onClose} aria-label="작업 상세 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full p-2 text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:h-10 lg:w-10"><Icon name="close" size={20} /></button></div><div className="px-5 py-5 sm:px-7"><dl className="divide-y divide-line rounded-3xl bg-card-soft px-4">{details.map(([label, value]) => <div key={label} className="flex items-center justify-between gap-4 py-3 text-sm"><dt className="text-faint">{label}</dt><dd className="text-right text-body">{value}</dd></div>)}</dl>{(task.memo || task.description) && <p className="mt-4 rounded-3xl bg-card px-4 py-3 text-sm leading-6 text-muted">{task.memo || task.description}</p>}<div className="mt-5 flex gap-2"><button type="button" onClick={() => onDelete(task)} className="inline-flex h-11 items-center gap-2 rounded-full bg-rose-400/20 px-4 text-sm font-medium text-rose-200 hover:bg-rose-400/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Icon name="trash" size={16} /> 삭제</button><button type="button" onClick={() => onEdit(task)} className="inline-flex h-11 flex-1 items-center justify-center gap-2 rounded-full bg-card-strong px-4 text-sm font-medium text-ink hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Icon name="edit" size={16} /> 수정</button></div></div></div></div>;
 }
 
 function TaskDeleteDialog({ task, onClose, onConfirm, saving, error }: { task: WorkItem | null; saving: boolean; error: string; onClose: () => void; onConfirm: () => void }) {
   const dialogRef = useDialogFocus(Boolean(task), onClose);
   if (!task) return null;
-  return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-scrim p-5 backdrop-blur-sm"><div ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="task-delete-title" aria-describedby="task-delete-copy" className="w-full max-w-sm rounded-3xl border border-line-strong bg-surface p-6 shadow-2xl shadow-black/60"><span className="flex h-11 w-11 items-center justify-center rounded-3xl bg-rose-500/10 text-rose-200"><Icon name="trash" size={20} /></span><h2 id="task-delete-title" className="mt-5 text-lg font-semibold text-ink">작업을 삭제할까요?</h2><p id="task-delete-copy" className="mt-2 text-sm leading-6 text-muted"><span className="font-medium text-body">{task.title}</span> 작업이 삭제됩니다.</p><FormError message={error} /><div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={onClose} disabled={saving} className="h-11 rounded-2xl px-4 text-sm text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">취소</button><button type="button" onClick={onConfirm} disabled={saving} className="h-11 rounded-2xl bg-rose-500 px-5 text-sm font-semibold text-ink hover:bg-rose-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300">삭제하기</button></div></div></div>;
+  return <div className="fixed inset-0 z-[60] flex items-center justify-center bg-scrim p-5 backdrop-blur-sm"><div ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="task-delete-title" aria-describedby="task-delete-copy" className="w-full max-w-sm rounded-[32px] bg-surface p-6 shadow-2xl shadow-black/25"><span className="flex h-11 w-11 items-center justify-center rounded-3xl bg-rose-400/25 text-rose-200"><Icon name="trash" size={20} /></span><h2 id="task-delete-title" className="mt-5 text-lg font-semibold text-ink">작업을 삭제할까요?</h2><p id="task-delete-copy" className="mt-2 text-sm leading-6 text-muted"><span className="font-medium text-body">{task.title}</span> 작업이 삭제됩니다.</p><FormError message={error} /><div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><button type="button" onClick={onClose} disabled={saving} className="h-11 rounded-full px-4 text-sm text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">취소</button><button type="button" onClick={onConfirm} disabled={saving} className="h-11 rounded-full bg-rose-500 px-5 text-sm font-semibold text-rose-950 hover:bg-rose-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">삭제하기</button></div></div></div>;
 }
 
 function CategoryManagerModal({
@@ -1442,8 +1393,8 @@ function CategoryManagerModal({
   const [names, setNames] = useState<Record<string, string>>({});
   const [newName, setNewName] = useState("");
   const nameOf = (category: WorkCategoryRecord) => names[category.id] ?? category.name;
-  return <div className="fixed inset-0 z-[60] flex items-end justify-center bg-scrim p-0 backdrop-blur-sm sm:items-center sm:p-6"><div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="category-manager-title" className="w-full max-w-md overflow-hidden rounded-t-3xl border border-line-strong bg-surface shadow-2xl shadow-black/50 sm:rounded-3xl">
-    <div className="flex items-start justify-between border-b border-line px-5 py-5 sm:px-6"><div><p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-300/80">Categories</p><h2 id="category-manager-title" className="mt-2 text-lg font-semibold text-ink">카테고리 관리</h2><p className="mt-1 text-xs text-faint">이름을 바꾸면 해당 카테고리의 작업도 함께 바뀝니다.</p></div><button type="button" onClick={onClose} aria-label="카테고리 관리 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl p-2 text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:h-10 lg:w-10"><Icon name="close" size={20} /></button></div>
+  return <div className="fixed inset-0 z-[60] flex items-end justify-center bg-scrim p-0 backdrop-blur-sm sm:items-center sm:p-6"><div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="category-manager-title" className="w-full max-w-md overflow-hidden rounded-t-[32px] bg-surface shadow-2xl shadow-black/25 sm:rounded-[32px]">
+    <div className="flex items-start justify-between border-b border-line px-5 py-5 sm:px-6"><div><h2 id="category-manager-title" className="mt-2 text-lg font-semibold text-ink">카테고리 관리</h2><p className="mt-1 text-xs text-faint">이름을 바꾸면 해당 카테고리의 작업도 함께 바뀝니다.</p></div><button type="button" onClick={onClose} aria-label="카테고리 관리 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full p-2 text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:h-10 lg:w-10"><Icon name="close" size={20} /></button></div>
     <div className="max-h-[60vh] overflow-y-auto px-5 py-4 sm:px-6">
       <ul className="space-y-2">{categories.map((category) => {
         const used = usageCounts[category.name] || 0;
@@ -1452,17 +1403,17 @@ function CategoryManagerModal({
           <div className="flex items-center gap-2">
             <label className="sr-only" htmlFor={`category-name-${category.id}`}>카테고리 이름</label>
             <input id={`category-name-${category.id}`} maxLength={60} value={nameOf(category)} onChange={(event) => setNames((previous) => ({ ...previous, [category.id]: event.target.value }))} className={`${fieldClass} h-11 lg:h-10`} />
-            <button type="button" disabled={saving || !renamed || !nameOf(category).trim()} onClick={() => onRename(category, nameOf(category).trim())} className="inline-flex h-11 shrink-0 lg:h-10 items-center gap-1 rounded-xl bg-emerald-400 px-3 text-xs font-semibold text-slate-950 transition hover:bg-emerald-300 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200"><Icon name="check" size={14} /> 저장</button>
-            <button type="button" disabled={saving || used > 0 || categories.length <= 1} onClick={() => onDelete(category)} aria-label={`${category.name} 삭제`} className="inline-flex h-11 w-11 shrink-0 lg:h-10 lg:w-10 items-center justify-center rounded-xl border border-rose-400/20 text-rose-200 transition hover:bg-rose-500/10 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300"><Icon name="trash" size={15} /></button>
+            <button type="button" disabled={saving || !renamed || !nameOf(category).trim()} onClick={() => onRename(category, nameOf(category).trim())} className="inline-flex h-11 shrink-0 lg:h-10 items-center gap-1 rounded-full bg-primary px-3 text-xs font-semibold text-primary-ink transition hover:bg-primary-strong disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Icon name="check" size={14} /> 저장</button>
+            <button type="button" disabled={saving || used > 0 || categories.length <= 1} onClick={() => onDelete(category)} aria-label={`${category.name} 삭제`} className="inline-flex h-11 w-11 shrink-0 lg:h-10 lg:w-10 items-center justify-center rounded-full bg-rose-400/20 text-rose-200 transition hover:bg-rose-400/30 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Icon name="trash" size={15} /></button>
           </div>
-          <p className="mt-1.5 px-1 text-[11px] text-faint">작업 {used}건{used ? " · 삭제하려면 작업의 카테고리를 먼저 옮겨주세요." : categories.length <= 1 ? " · 카테고리는 최소 한 개가 필요합니다." : ""}</p>
+          <p className="mt-1.5 px-1 text-xs text-faint">작업 {used}건{used ? " · 삭제하려면 작업의 카테고리를 먼저 옮겨주세요." : categories.length <= 1 ? " · 카테고리는 최소 한 개가 필요합니다." : ""}</p>
         </li>;
       })}</ul>
       <FormError message={error} />
       <form onSubmit={async (event) => { event.preventDefault(); if (!newName.trim() || saving) return; if (await onCreate(newName.trim())) setNewName(""); }} className="mt-4 flex items-center gap-2 border-t border-line pt-4">
         <label className="sr-only" htmlFor="category-new-name">새 카테고리 이름</label>
         <input id="category-new-name" maxLength={60} value={newName} onChange={(event) => setNewName(event.target.value)} className={`${fieldClass} h-11 lg:h-10`} placeholder="예: 온라인 강의" />
-        <button type="submit" disabled={saving || !newName.trim()} className="inline-flex h-11 shrink-0 lg:h-10 items-center gap-1 rounded-xl bg-sky-400 px-3.5 text-xs font-semibold text-slate-950 transition hover:bg-sky-300 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-200"><Icon name="plus" size={14} /> 추가</button>
+        <button type="submit" disabled={saving || !newName.trim()} className="inline-flex h-11 shrink-0 lg:h-10 items-center gap-1 rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-ink transition hover:bg-primary-strong disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Icon name="plus" size={14} /> 추가</button>
       </form>
     </div>
   </div></div>;
@@ -1549,15 +1500,42 @@ function TasksPanel({
     setShowForm(false);
   };
 
+  /** The year filter above the list already says which year these rows are in. */
+  const rowDate = (value?: string) => {
+    const date = new Date(`${value}T00:00:00`);
+    return value?.startsWith(year) && !Number.isNaN(date.getTime())
+      ? date.toLocaleDateString("ko-KR", { month: "long", day: "numeric" })
+      : dateText(value);
+  };
+
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{taskStatusOptions.map((status) => <div key={status} className="rounded-3xl border border-line bg-card p-4"><StatusBadge status={status} /><p className="mt-3 text-xl font-semibold tabular-nums text-ink">{counts[status]}건</p></div>)}</div>
-      <div className="flex items-center justify-between gap-3 rounded-3xl border border-line bg-card px-5 py-4"><span className="text-xs text-faint">작업 보수 합계</span><span className="text-xl font-semibold tabular-nums text-ink">{currency(scoped.reduce((sum, task) => sum + (task.amount || 0), 0))}</span></div>
-      <section className="rounded-3xl border border-line bg-card">
-        <div className="flex flex-col gap-4 border-b border-line p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-faint">Work board</p><h2 className="mt-1 text-lg font-semibold text-ink">작업 관리</h2><p className="mt-1 text-xs text-faint">마감일과 상태별로 작업을 관리하세요.</p></div><button type="button" onClick={() => setShowForm((value) => !value)} className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-400 px-3 text-xs font-semibold text-slate-950 transition hover:bg-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 lg:h-9"><Icon name="plus" size={14} /> 작업 추가</button></div><div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center [&>*]:min-w-0 max-[379px]:[&>div]:col-span-2"><select aria-label="작업 연도" value={year} onChange={(event) => setYear(event.target.value)} className="h-11 rounded-xl border border-line bg-field px-3 text-xs text-body outline-none focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/15 lg:h-9"><option>{year}</option><option>{String(Number(year) - 1)}</option><option>{String(Number(year) + 1)}</option></select><select aria-label="작업 월" value={month} onChange={(event) => setMonth(event.target.value)} className="h-11 rounded-xl border border-line bg-field px-3 text-xs text-body outline-none focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/15 lg:h-9"><option value="">전체 월</option>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={String(index + 1).padStart(2, "0")}>{index + 1}월</option>)}</select><SelectField compact="sm" id="work-status" label="작업 상태" value={statusFilter} onChange={setStatusFilter} options={["전체 상태", ...taskStatusOptions.map((status) => taskStatusLabels[status])]} /><SelectField compact="sm" id="work-category" label="카테고리" value={activeCategoryFilter} onChange={value => setCategoryFilter(categories.find(category => category.name === value)?.id ?? value)} options={["전체 카테고리", ...categoryOptions]} /><button type="button" onClick={() => setManagingCategories(true)} className="col-span-2 whitespace-nowrap justify-center inline-flex h-11 items-center gap-1.5 rounded-xl border border-line px-3 text-xs text-body transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:h-9"><Icon name="settings" size={14} /> 카테고리 관리</button></div><label className="block"><span className="sr-only">작업명 검색</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="작업명 검색 · 마감 빠른 순" className="h-11 w-full rounded-xl border border-line bg-field px-3 text-sm text-body outline-none focus:ring-2 focus:ring-emerald-300 lg:h-9" /></label></div>
-        {showForm && <form onSubmit={createTask} className="grid gap-3 border-b border-line bg-emerald-500/[0.025] p-4 sm:grid-cols-2 sm:p-5"><div className="sm:col-span-2"><FieldLabel htmlFor="task-title" required>작업명</FieldLabel><input id="task-title" required maxLength={300} value={draft.title} onChange={(event) => setDraft((value) => ({ ...value, title: event.target.value }))} className={fieldClass} placeholder="예: 강의 자료 정리" /></div><div><SelectField id="task-category" label="카테고리" value={draftCategory} onChange={(value) => setDraft((previous) => ({ ...previous, category: categories.find(category => category.name === value)?.id ?? value }))} options={categoryOptions} /></div><div><FieldLabel htmlFor="task-due-date">마감일</FieldLabel><input id="task-due-date" type="date" value={draft.dueDate} onChange={(event) => setDraft((value) => ({ ...value, dueDate: event.target.value }))} className={fieldClass} /></div><div><FieldLabel htmlFor="task-amount">예상 금액</FieldLabel><input id="task-amount" type="number" min="0" max="1000000000000" value={draft.amount} onChange={(event) => setDraft((value) => ({ ...value, amount: event.target.value }))} className={`${fieldClass} text-right tabular-nums`} placeholder="0" /></div><div><SelectField id="task-new-status" label="상태" value={taskStatusLabels[draft.status]} onChange={(value) => setDraft((previous) => ({ ...previous, status: taskStatusOptions.find((status) => taskStatusLabels[status] === value) || "planned" }))} options={taskStatusOptions.map((status) => taskStatusLabels[status])} /></div><div className="sm:col-span-2"><FormError message={error} /></div>{validationError && <p role="alert" className="text-xs text-rose-300 sm:col-span-2">{validationError}</p>}<div className="flex items-end justify-end gap-2 sm:col-span-2"><button type="button" onClick={() => setShowForm(false)} className="h-11 rounded-2xl px-4 text-xs text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:h-10">취소</button><button type="submit" disabled={saving} className="disabled:opacity-50 h-11 rounded-2xl bg-emerald-400 px-5 text-xs font-semibold text-slate-950 hover:bg-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 lg:h-10">작업 저장</button></div></form>}
-        <div className="divide-y divide-line">{visible.map((task) => <div key={task.id} className="flex flex-col gap-3 px-4 py-4 transition hover:bg-card-soft sm:flex-row sm:items-center sm:px-5"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-3xl bg-sky-500/10 text-sky-200"><Icon name="briefcase" size={17} /></span><div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-sm font-medium text-body">{task.title}</h3><StatusBadge status={taskStatus(task)} /></div><p className="mt-1 truncate text-xs text-faint">{taskCategory(task)}</p><div className="mt-2 flex flex-wrap gap-3 text-[11px] text-faint"><span>{taskDueDate(task) ? `마감 ${dateText(taskDueDate(task))}` : "마감일 미정"}</span>{task.amount !== undefined ? <span className="tabular-nums text-body">{currency(task.amount)}</span> : null}{task.sentAt ? <span>발송 {dateText(task.sentAt)}</span> : null}</div></div><div className="flex w-full flex-wrap items-center justify-end gap-2 self-end sm:w-auto sm:self-center [&>*]:shrink-0 [&>*]:whitespace-nowrap"><label className="sr-only" htmlFor={`status-${task.id}`}>상태 변경</label><select id={`status-${task.id}`} value={taskStatus(task)} disabled={saving} onChange={(event) => onStatusChange(task.id, event.target.value as WorkStatus)} className="h-11 rounded-xl border border-line bg-field px-2.5 text-xs text-body outline-none focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/15 lg:h-9">{taskStatus(task) === "cancelled" && <option value="cancelled" disabled>취소</option>}{taskStatusOptions.map((status) => <option key={status} value={status}>{taskStatusLabels[status]}</option>)}</select><button type="button" disabled={saving || taskStatus(task) === "paid"} onClick={() => onStatusChange(task.id, taskNextStatus[taskStatus(task)])} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-line px-2.5 text-xs text-body transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:h-9"><Icon name="check" size={14} /> {taskStatusLabels[taskNextStatus[taskStatus(task)]]}</button><button type="button" onClick={() => setDetailTaskId(task.id)} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-line px-2.5 text-xs text-body transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:h-9"><Icon name="more" size={15} /> 상세</button></div></div>)}{!visible.length && <div className="p-4 sm:p-5"><EmptyState icon="briefcase" title="조건에 맞는 작업이 없습니다" description="작업을 추가하거나 조회 조건을 바꿔보세요." action={<button type="button" onClick={() => setShowForm(true)} className="min-h-11 rounded-2xl bg-emerald-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 lg:min-h-0">작업 추가</button>} /></div>}</div>
-        <div className="border-t border-line px-4 py-3 text-[11px] text-faint sm:px-5">총 {visible.length}건 · 상태 변경은 바로 저장됩니다. 마감일 미정 작업은 전체 월에서 조회하세요.</div>
+      <section aria-label="작업 요약" className="soft-card p-5 sm:p-6">
+        <p className="text-sm text-muted">작업 보수 합계</p>
+        <p className="mt-1 whitespace-nowrap text-[clamp(1.5rem,7.5vw,2.25rem)] font-extrabold leading-tight tabular-nums text-ink">{currency(scoped.reduce((sum, task) => sum + (task.amount || 0), 0))}</p>
+        <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 border-t border-line pt-4 text-sm">{taskStatusOptions.map((status) => <li key={status} className="flex items-center gap-2 text-muted">{taskStatusLabels[status]}<b className="font-extrabold tabular-nums text-ink">{counts[status]}건</b></li>)}</ul>
+      </section>
+      <section className="soft-card">
+        <div className="flex flex-col gap-3 border-b border-line p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="px-1 text-lg font-extrabold text-ink">작업 목록</h2><button type="button" onClick={() => setShowForm((value) => !value)} className={primaryButton}><Icon name="plus" size={15} /> 작업 추가</button></div><div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap md:items-center [&>*]:min-w-0 max-[379px]:[&>div]:col-span-2"><select aria-label="작업 연도" value={year} onChange={(event) => setYear(event.target.value)} className="h-11 rounded-full border border-line bg-field px-4 text-sm text-body outline-none focus:border-focus focus:ring-2 focus:ring-focus/20 lg:h-10"><option>{year}</option><option>{String(Number(year) - 1)}</option><option>{String(Number(year) + 1)}</option></select><select aria-label="작업 월" value={month} onChange={(event) => setMonth(event.target.value)} className="h-11 rounded-full border border-line bg-field px-4 text-sm text-body outline-none focus:border-focus focus:ring-2 focus:ring-focus/20 lg:h-10"><option value="">전체 월</option>{Array.from({ length: 12 }, (_, index) => <option key={index + 1} value={String(index + 1).padStart(2, "0")}>{index + 1}월</option>)}</select><SelectField compact id="work-status" label="작업 상태" value={statusFilter} onChange={setStatusFilter} options={["전체 상태", ...taskStatusOptions.map((status) => taskStatusLabels[status])]} /><SelectField compact id="work-category" label="카테고리" value={activeCategoryFilter} onChange={value => setCategoryFilter(categories.find(category => category.name === value)?.id ?? value)} options={["전체 카테고리", ...categoryOptions]} /><button type="button" onClick={() => setManagingCategories(true)} className={`${quietButton} col-span-2 whitespace-nowrap`}><Icon name="settings" size={14} /> 카테고리 관리</button></div><label className="block"><span className="sr-only">작업명 검색</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="작업명 검색 · 마감 빠른 순" className="h-11 w-full rounded-full border border-line bg-field px-4 text-sm text-body outline-none focus:border-focus focus:ring-2 focus:ring-focus/20 lg:h-10" /></label></div>
+        {showForm && <form onSubmit={createTask} className="grid gap-3 border-b border-line bg-card-soft p-4 sm:grid-cols-2 sm:p-5"><div className="sm:col-span-2"><FieldLabel htmlFor="task-title" required>작업명</FieldLabel><input id="task-title" required maxLength={300} value={draft.title} onChange={(event) => setDraft((value) => ({ ...value, title: event.target.value }))} className={fieldClass} placeholder="예: 강의 자료 정리" /></div><div><SelectField id="task-category" label="카테고리" value={draftCategory} onChange={(value) => setDraft((previous) => ({ ...previous, category: categories.find(category => category.name === value)?.id ?? value }))} options={categoryOptions} /></div><div><FieldLabel htmlFor="task-due-date">마감일</FieldLabel><input id="task-due-date" type="date" value={draft.dueDate} onChange={(event) => setDraft((value) => ({ ...value, dueDate: event.target.value }))} className={fieldClass} /></div><div><FieldLabel htmlFor="task-amount">예상 금액</FieldLabel><input id="task-amount" type="number" min="0" max="1000000000000" value={draft.amount} onChange={(event) => setDraft((value) => ({ ...value, amount: event.target.value }))} className={`${fieldClass} text-right tabular-nums`} placeholder="0" /></div><div><SelectField id="task-new-status" label="상태" value={taskStatusLabels[draft.status]} onChange={(value) => setDraft((previous) => ({ ...previous, status: taskStatusOptions.find((status) => taskStatusLabels[status] === value) || "planned" }))} options={taskStatusOptions.map((status) => taskStatusLabels[status])} /></div><div className="sm:col-span-2"><FormError message={error} /></div>{validationError && <p role="alert" className="text-xs text-rose-300 sm:col-span-2">{validationError}</p>}<div className="flex items-end justify-end gap-2 sm:col-span-2"><button type="button" onClick={() => setShowForm(false)} className="h-11 rounded-full px-4 text-xs text-muted hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:h-10">취소</button><button type="submit" disabled={saving} className="disabled:opacity-50 h-11 rounded-full bg-primary px-5 text-xs font-semibold text-primary-ink hover:bg-primary-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:h-10">작업 저장</button></div></form>}
+        <div className="divide-y divide-line">{visible.map((task) => <div key={task.id} className="px-5 py-4 sm:px-6 lg:flex lg:items-center lg:gap-4">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${toneClasses(taskTones[taskStatus(task)] ?? "sky", true)}`}><Icon name="briefcase" size={17} /></span>
+            <div className="min-w-0 flex-1">
+              <h3 className="truncate text-[15px] font-bold text-ink">{task.title}</h3>
+              <p className="mt-0.5 truncate text-xs text-faint">{[taskDueDate(task) ? `마감 ${rowDate(taskDueDate(task))}` : "마감일 미정", task.sentAt ? `발송 ${rowDate(task.sentAt)}` : "", taskCategory(task)].filter(Boolean).join(" · ")}</p>
+            </div>
+            {task.amount !== undefined && <span className="shrink-0 text-[15px] font-extrabold tabular-nums text-ink">{currency(task.amount)}</span>}
+          </div>
+          <div className="mt-3 flex items-center gap-2 lg:mt-0">
+            <label className="sr-only" htmlFor={`status-${task.id}`}>상태 변경</label>
+            <select id={`status-${task.id}`} value={taskStatus(task)} disabled={saving} onChange={(event) => onStatusChange(task.id, event.target.value as WorkStatus)} className="h-11 min-w-0 flex-1 rounded-full border border-line bg-field px-4 text-sm text-body outline-none focus:border-focus focus:ring-2 focus:ring-focus/20 lg:h-10 lg:w-32 lg:flex-none">{taskStatus(task) === "cancelled" && <option value="cancelled" disabled>취소</option>}{taskStatusOptions.map((status) => <option key={status} value={status}>{taskStatusLabels[status]}</option>)}</select>
+            {/* One tap to the next step; the narrowest phones keep the full list above instead. */}
+            {taskStatus(task) !== "paid" && taskStatus(task) !== "cancelled" && <button type="button" disabled={saving} onClick={() => onStatusChange(task.id, taskNextStatus[taskStatus(task)])} className={`${quietButton} shrink-0 whitespace-nowrap max-[359px]:hidden`}><Icon name="check" size={14} /> {taskStatusLabels[taskNextStatus[taskStatus(task)]]}</button>}
+            <button type="button" onClick={() => setDetailTaskId(task.id)} aria-label="상세" title="상세" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-card-strong text-body transition hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:h-10 lg:w-10"><Icon name="more" size={17} /></button>
+          </div>
+        </div>)}{!visible.length && <div className="p-4 sm:p-5"><EmptyState icon="briefcase" title="조건에 맞는 작업이 없습니다" description="작업을 추가하거나 조회 조건을 바꿔보세요." action={<button type="button" onClick={() => setShowForm(true)} className="min-h-11 rounded-full bg-primary px-3.5 py-2 text-xs font-semibold text-primary-ink hover:bg-primary-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:min-h-0">작업 추가</button>} /></div>}</div>
+        <div className="border-t border-line px-4 py-3 text-xs text-faint sm:px-5">총 {visible.length}건 · 상태 변경은 바로 저장됩니다. 마감일 미정 작업은 전체 월에서 조회하세요.</div>
       </section>
       <TaskDetailModal task={detailTask} onClose={() => setDetailTaskId(null)} onEdit={(task) => { setDetailTaskId(null); setEditingTaskId(task.id); }} onDelete={(task) => { setDetailTaskId(null); setDeletingTaskId(task.id); }} />
       {managingCategories && <CategoryManagerModal categories={categories} usageCounts={categoryUsage} saving={saving} error={error} onClose={() => { if (!saving) setManagingCategories(false); }} onCreate={onCreateCategory} onRename={onRenameCategory} onDelete={onDeleteCategory} />}
@@ -1713,7 +1691,7 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
     if (next === "shared" && activeView === "tasks") setActiveView("overview");
   };
 
-  const openAdd = (kind: EntryKind = "expense", assetType: SavingsAssetType = shared ? "savings" : "deposit") => {
+  const openAdd = (kind: EntryKind = activeView === "assets" ? "savings" : "expense", assetType: SavingsAssetType = shared ? "savings" : "deposit") => {
     setError("");
     entryIdRef.current = createEntityId("record");
     setEditingRecord(null);
@@ -2024,126 +2002,102 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
 
   return (
     <div
-      className="app-glow relative min-h-screen bg-app text-body selection:bg-emerald-300/30 selection:text-ink"
+      data-ledger={ledger}
+      className="relative min-h-screen bg-app text-body selection:bg-hero selection:text-hero-ink"
       onClickCapture={(event) => {
         // Safari touch does not focus buttons; record the opener before a dialog mounts.
         if (event.target instanceof Element) event.target.closest("button")?.focus({ preventScroll: true });
       }}
     >
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[252px] flex-col border-r border-line bg-surface/85 backdrop-blur-xl lg:flex">
-        <div className="flex h-[82px] items-center gap-3 border-b border-line px-6">
-          <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-300 to-emerald-500 text-emerald-950 shadow-lg shadow-emerald-500/25">
-            <Icon name="wallet" size={19} />
-          </span>
-          <div>
-            <p className="text-sm font-semibold tracking-tight text-ink">가계부</p>
-            <p className="text-[10px] text-faint">오늘도 알뜰하게 ✿</p>
-          </div>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[248px] flex-col border-r border-line bg-surface lg:flex">
+        <div className="px-6 pb-1 pt-7">
+          <p className="text-xl font-extrabold text-ink">가계부</p>
+          <p className="mt-1 text-xs text-faint">오늘도 알뜰하게 ✿</p>
         </div>
-        <div className="flex px-3 pt-5"><LedgerSwitch ledger={ledger} onChange={changeLedger} /></div>
-        <nav aria-label="주 메뉴" className="flex-1 px-3 py-6">
-          <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-faint">Workspace</p>
-          <div className="mt-3 space-y-1.5">
-            {visibleNavItems.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                onClick={() => setActiveView(item.key)}
-                aria-current={activeView === item.key ? "page" : undefined}
-                className={`group flex w-full items-center gap-3 rounded-2xl px-3 py-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
-                  activeView === item.key
-                    ? "bg-gradient-to-r from-emerald-400/22 to-emerald-400/8 text-emerald-200 shadow-sm"
-                    : "text-faint hover:-translate-y-0.5 hover:bg-hover hover:text-body"
-                }`}
-              >
-                <Icon name={item.icon} size={18} />
-                <span className="flex-1">
-                  <span className="block text-sm font-medium">{item.label}</span>
-                  <span className="mt-0.5 block text-[10px] text-faint">{item.description}</span>
-                </span>
-                {activeView === item.key && <span className="h-1.5 w-1.5 rounded-full bg-emerald-300" aria-hidden="true" />}
-              </button>
-            ))}
-          </div>
+        <div className="flex px-4 pt-5"><LedgerSwitch ledger={ledger} onChange={changeLedger} /></div>
+        <nav aria-label="주 메뉴" className="flex-1 space-y-1 px-4 py-5">
+          {visibleNavItems.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => setActiveView(item.key)}
+              aria-current={activeView === item.key ? "page" : undefined}
+              className={`flex w-full items-center gap-3 rounded-full px-4 py-3 text-left text-[15px] transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                activeView === item.key ? "bg-hero font-bold text-hero-ink" : "text-muted hover:bg-hover hover:text-ink"
+              }`}
+            >
+              <Icon name={item.icon} size={18} />
+              {item.label}
+            </button>
+          ))}
         </nav>
-        <div className="border-t border-line p-3">
-          <button type="button" onClick={() => setBackupOpen(true)} className="mb-2 min-h-11 w-full rounded-2xl border border-line px-3 text-left text-sm text-body focus-visible:ring-2 focus-visible:ring-emerald-300">백업·복원</button>
-          <div className="flex items-center gap-2 rounded-2xl bg-card px-3 py-2.5" aria-label="저장 상태">
+        <div className="space-y-2 p-4">
+          <button type="button" onClick={() => setBackupOpen(true)} className="min-h-11 w-full rounded-full bg-card-strong px-4 text-left text-sm text-body transition hover:bg-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">백업·복원</button>
+          <div className="flex items-center gap-2 px-4 py-2" aria-label="저장 상태">
             <span className={`h-2 w-2 rounded-full ${visibleError ? "bg-rose-400" : saving || importing ? "bg-amber-400" : "bg-emerald-400"}`} />
-            <span role="status" className="text-[11px] text-faint">{visibleLoading ? "불러오는 중…" : saving ? "저장 중…" : importing ? "처리 중…" : visibleError ? "저장 확인 필요" : toast ? "처리 완료" : demo ? "데모 · 임시 기록" : "기록 조회 완료"}</span>
+            <span role="status" className="text-xs text-faint">{visibleLoading ? "불러오는 중…" : saving ? "저장 중…" : importing ? "처리 중…" : visibleError ? "저장 확인 필요" : toast ? "처리 완료" : demo ? "데모 · 임시 기록" : "기록 조회 완료"}</span>
           </div>
         </div>
       </aside>
 
-      <div className="relative z-10 lg:pl-[252px]">
-        <header className="sticky top-0 z-20 border-b border-line bg-app/80 backdrop-blur-xl">
-          <div className="mx-auto flex h-[74px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7 xl:px-10">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-300 to-emerald-500 text-emerald-950 lg:hidden">
-                <Icon name={shared ? "users" : "wallet"} size={18} />
-              </div>
-              <div className="min-w-0">
-                <p className={`text-[11px] font-medium ${demo ? "text-amber-300" : "text-faint"}`}>{demo ? "데모 · 더미 데이터 · 새로고침하면 초기화" : shared ? "공동가계부" : "나의 금융 워크스페이스"}</p>
-                <h1 className="mt-0.5 truncate text-lg font-semibold tracking-tight text-ink">{activeNav.label}</h1>
-              </div>
+      <div className="relative lg:pl-[248px]">
+        <header className="sticky top-0 z-20 bg-app/90 backdrop-blur-xl">
+          <div className="mx-auto flex h-16 max-w-[1080px] items-center gap-2 px-4 sm:px-7 lg:h-20">
+            {/* On phones the ledger is the title; the tab bar below names the page. */}
+            <div className="flex min-w-0 flex-1 lg:hidden"><LedgerSwitch ledger={ledger} onChange={changeLedger} /></div>
+            <div className="sr-only lg:not-sr-only lg:min-w-0 lg:flex-1">
+              <h1 className="truncate text-2xl font-extrabold text-ink">{activeNav.label}</h1>
+              {demo && <p className="mt-0.5 text-xs text-amber-200">{demoNotice}</p>}
             </div>
-            <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
-              <ThemeToggle />
-              {!shared && <button
-                type="button"
-                onClick={() => setImportOpen(true)}
-                className="hidden h-10 items-center gap-1.5 rounded-2xl border border-sky-400/25 px-3 text-xs font-medium text-sky-200 transition hover:-translate-y-0.5 hover:bg-sky-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:inline-flex"
-              >
-                <Icon name="upload" size={15} /> 가져오기
-              </button>}
-              <button
-                type="button"
-                onClick={() => openAdd()}
-                className="inline-flex h-11 items-center gap-1.5 rounded-2xl bg-gradient-to-r from-emerald-300 to-emerald-400 px-4 text-xs font-semibold text-emerald-950 shadow-lg shadow-emerald-500/25 transition hover:-translate-y-0.5 hover:shadow-emerald-500/35 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 lg:h-10"
-              >
-                <Icon name="plus" size={15} /> <span className="hidden sm:inline">새 내역</span>
-                <span className="sm:hidden">추가</span>
-              </button>
+            <ThemeToggle />
+            {/* Wrapped, not hidden per button: the pill's own display would win over `hidden`. */}
+            <div className="hidden items-center gap-2 lg:flex">
+              {!shared && <button type="button" onClick={() => setImportOpen(true)} className={quietButton}><Icon name="upload" size={15} /> 가져오기</button>}
+              <button type="button" onClick={() => openAdd()} className={primaryButton}><Icon name="plus" size={16} /> 새 내역</button>
               <AuthAccountControls />
             </div>
           </div>
-          <nav aria-label="모바일 메뉴" style={{ gridTemplateColumns: `repeat(${visibleNavItems.length}, minmax(0, 1fr))` }} className="grid gap-1 border-t border-line px-2 py-1.5 lg:hidden">
+          {demo && <p className="px-4 pb-2 text-center text-xs text-amber-200 lg:hidden">{demoNotice}</p>}
+        </header>
+
+        <main className="mx-auto max-w-[1080px] px-4 pb-28 pt-1 sm:px-7 lg:pb-12">
+          {visibleError && <div role="alert" className="mb-4 flex items-start gap-3 rounded-3xl bg-rose-400/20 px-4 py-3 text-sm text-rose-100"><Icon name="info" size={17} className="mt-0.5 text-rose-200" /><div className="flex-1"><p className="font-bold">작업을 완료하지 못했습니다.</p><p className="mt-1 text-xs text-rose-200">{visibleError}</p></div><button type="button" onClick={() => { setError(""); setSharedError(""); }} aria-label="오류 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full p-1 text-rose-200 hover:bg-rose-400/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:h-8 lg:w-8"><Icon name="close" size={15} /></button></div>}
+          {activeView === "overview" && <OverviewPanel records={records} shared={shared} tasks={displayedWorkItems} month={selectedMonth} loading={visibleLoading} onMonthChange={setSelectedMonth} onNavigate={setActiveView} onAdd={openAdd} onOpenDetail={setDetailRecord} />}
+          {activeView === "transactions" && <TransactionsPanel key={ledger} records={records} shared={shared} month={selectedMonth} setMonth={setSelectedMonth} year={selectedYear} setYear={setSelectedYear} onAdd={openAdd} onOpenDetail={setDetailRecord} />}
+          {activeView === "assets" && <AssetsPanel key={ledger} records={records} shared={shared} year={selectedYear} setYear={setSelectedYear} onAdd={openAdd} onOpenDetail={setDetailRecord} />}
+          {activeView === "tasks" && <TasksPanel error={error} tasks={displayedWorkItems} categories={sortedWorkCategories} saving={saving} onStatusChange={handleTaskStatus} onCreateTask={handleCreateTask} onUpdateTask={handleUpdateTask} onDeleteTask={handleDeleteTask} onCreateCategory={handleCreateCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} />}
+          {/* What the sidebar and header hold on a wide screen. */}
+          <div className="mt-8 flex flex-wrap justify-center gap-2 lg:hidden">
+            <button type="button" onClick={() => setBackupOpen(true)} className={quietButton}>백업·복원</button>
+            {!shared && <button type="button" onClick={() => setImportOpen(true)} className={quietButton}>엑셀 가져오기</button>}
+            <AuthAccountControls />
+          </div>
+        </main>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface/95 backdrop-blur-xl lg:hidden">
+        <div className="mx-auto flex max-w-2xl items-center gap-2 px-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 min-[360px]:px-3">
+          <nav aria-label="모바일 메뉴" style={{ gridTemplateColumns: `repeat(${visibleNavItems.length}, minmax(0, 1fr))` }} className="grid min-w-0 flex-1 gap-1">
             {visibleNavItems.map((item) => (
               <button
                 key={item.key}
                 type="button"
                 onClick={() => setActiveView(item.key)}
                 aria-current={activeView === item.key ? "page" : undefined}
-                className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 py-1.5 leading-tight transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
-                  activeView === item.key
-                    ? "bg-gradient-to-b from-emerald-400/22 to-emerald-400/8 text-emerald-200"
-                    : "text-faint hover:bg-hover hover:text-body"
+                className={`flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-1 rounded-2xl px-0.5 leading-tight transition focus:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+                  activeView === item.key ? "bg-hero text-hero-ink" : "text-muted hover:bg-hover hover:text-ink"
                 }`}
               >
-                <Icon name={item.icon} size={16} />
-                {/* The size lives here: globals.css gives form controls `font: inherit`
-                    from an unlayered rule, which outranks a utility on the button. */}
-                <span className="max-w-full truncate text-[10px] font-medium">{item.label}</span>
+                <Icon name={item.icon} size={19} />
+                <span className={`whitespace-nowrap text-[11px] max-[359px]:text-[10px] ${activeView === item.key ? "font-bold" : ""}`}>{item.label}</span>
               </button>
             ))}
           </nav>
-        </header>
-
-        <main className="mx-auto max-w-[1440px] px-4 pb-8 pt-4 sm:px-7 sm:pt-5 xl:px-10">
-          <div className="mb-3 flex flex-wrap gap-2 lg:hidden">
-            <LedgerSwitch ledger={ledger} onChange={changeLedger} />
-            <button type="button" onClick={() => setBackupOpen(true)} className="min-h-11 shrink-0 rounded-xl border border-line px-3 text-xs text-body focus-visible:ring-2 focus-visible:ring-emerald-300">백업·복원</button>
-          </div>
-          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-sm text-faint">{activeView !== "overview" ? activeNav.description : shared ? "둘이 함께 쓰는 돈의 흐름이에요." : "오늘의 금융 흐름을 가볍게 확인해보세요."}</p><h2 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{activeNav.label}</h2></div>{activeView === "overview" && <div className="flex items-center gap-2"><label className="flex flex-1 items-center gap-2 rounded-2xl border border-line bg-card px-3 py-0"><Icon name="calendar" size={15} className="text-faint" /><span className="sr-only">기준 월</span><input type="month" value={selectedMonth} onChange={(event) => { if (event.target.value) setSelectedMonth(event.target.value); }} className="h-11 w-full bg-transparent text-xs text-body outline-none" /></label>{!shared && <button type="button" onClick={() => setImportOpen(true)} aria-label="엑셀 가져오기" className="flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-400/20 text-sky-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><Icon name="upload" size={16} /></button>}</div>}</div>
-          {visibleError && <div role="alert" className="mb-5 flex items-start gap-3 rounded-3xl border border-rose-400/20 bg-rose-500/[0.07] px-4 py-3 text-sm text-rose-100"><Icon name="info" size={17} className="mt-0.5 text-rose-200" /><div className="flex-1"><p className="font-medium">작업을 완료하지 못했습니다.</p><p className="mt-1 text-xs text-rose-100/70">{visibleError}</p></div><button type="button" onClick={() => { setError(""); setSharedError(""); }} aria-label="오류 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-1 text-rose-200/70 hover:bg-rose-500/10 hover:text-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 lg:h-8 lg:w-8"><Icon name="close" size={15} /></button></div>}
-          {activeView === "overview" && <OverviewPanel records={records} shared={shared} tasks={displayedWorkItems} month={selectedMonth} loading={visibleLoading} onNavigate={setActiveView} onAdd={openAdd} onOpenImport={() => setImportOpen(true)} onOpenDetail={setDetailRecord} />}
-          {activeView === "transactions" && <TransactionsPanel key={ledger} records={records} shared={shared} month={selectedMonth} setMonth={setSelectedMonth} year={selectedYear} setYear={setSelectedYear} onAdd={openAdd} onOpenDetail={setDetailRecord} onOpenImport={() => setImportOpen(true)} />}
-          {activeView === "assets" && <AssetsPanel key={ledger} records={records} shared={shared} year={selectedYear} setYear={setSelectedYear} onAdd={openAdd} onOpenDetail={setDetailRecord} />}
-          {activeView === "tasks" && <TasksPanel error={error} tasks={displayedWorkItems} categories={sortedWorkCategories} saving={saving} onStatusChange={handleTaskStatus} onCreateTask={handleCreateTask} onUpdateTask={handleUpdateTask} onDeleteTask={handleDeleteTask} onCreateCategory={handleCreateCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} />}
-        </main>
+          <button type="button" onClick={() => openAdd()} aria-label="새 내역" className="flex h-[52px] w-[52px] shrink-0 items-center justify-center rounded-full bg-primary text-primary-ink shadow-lg shadow-black/15 transition hover:bg-primary-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 focus-visible:ring-offset-surface"><Icon name="plus" size={24} /></button>
+        </div>
       </div>
 
-      {toast && <div role="status" aria-live="polite" className="fixed bottom-5 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 rounded-3xl border border-emerald-400/20 bg-surface-strong px-4 py-3 text-sm text-emerald-100 shadow-2xl shadow-black/40"><Icon name="check" size={16} className="text-emerald-300" />{toast}</div>}
+      {toast && <div role="status" aria-live="polite" className="fixed bottom-24 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-5 py-3 text-sm font-bold text-primary-ink shadow-xl shadow-black/20 lg:bottom-6"><Icon name="check" size={16} />{toast}</div>}
       <DetailModal record={detailRecord} shared={shared} onClose={() => setDetailRecord(null)} onEdit={openEdit} onDelete={(record) => { setDetailRecord(null); setDeleteRecord(record); }} />
       <DeleteDialog saving={saving} error={error} record={deleteRecord} shared={shared} onClose={() => { if (!saving) setDeleteRecord(null); }} onConfirm={handleDeleteConfirm} />
       <EntryModal error={error} open={entryOpen} initial={entryDraft} editingId={editingRecord?.id} shared={shared} workItems={displayedWorkItems} saving={saving} onClose={() => { if (!saving) { setEntryOpen(false); setEditingRecord(null); } }} onSave={handleSaveDraft} />

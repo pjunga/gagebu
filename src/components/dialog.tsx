@@ -70,5 +70,5 @@ export function useDialogFocus(open: boolean, onClose: () => void) {
 }
 
 export function FormError({ message }: { message?: string }) {
-  return message ? <p role="alert" className="mt-4 rounded-2xl border border-rose-400/20 bg-rose-500/10 px-3 py-3 text-sm text-rose-200">{message}</p> : null;
+  return message ? <p role="alert" className="mt-4 rounded-2xl bg-rose-400/20 px-3 py-3 text-sm text-rose-200">{message}</p> : null;
 }

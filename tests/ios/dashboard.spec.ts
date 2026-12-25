@@ -40,7 +40,7 @@ const openAsset = async (page: Page, name: string) => { await nav(page, "자산"
 
 test("touch entry retains the local date and draft after failure, saves once and reloads", async ({ page }) => {
   await page.clock.setFixedTime(new Date("2026-12-31T15:30:00Z"));
-  await page.locator("header").getByRole("button", { name: /^(새 내역|추가)$/ }).tap();
+  await page.getByRole("button", { name: "새 내역", exact: true }).tap();
   await expect(page.locator("#entry-date")).toHaveValue("2027-01-01");
   await page.getByLabel("내역 이름").fill("iOS 재시도 지출");
   await page.locator("#entry-amount").fill("12000");

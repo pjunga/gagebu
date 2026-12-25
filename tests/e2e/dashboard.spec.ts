@@ -39,7 +39,7 @@ const openAsset = async (page: Page, name: string) => { await nav(page, "자산"
 
 test("expense inputs survive save, reload, edit and clear", async ({ page }) => {
   await load(page);
-  await page.locator("header").getByRole("button", { name: "새 내역", exact: true }).click();
+  await page.getByRole("button", { name: "새 내역", exact: true }).click();
   await page.getByLabel("내역 이름").fill("점심 검토");
   await page.locator("#entry-amount").fill("12000");
   await page.getByLabel("결제 수단").fill("생활비 카드");
@@ -49,7 +49,7 @@ test("expense inputs survive save, reload, edit and clear", async ({ page }) => 
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.reload();
   await nav(page, "수입·지출");
-  await page.getByRole("button", { name: "점심 검토 상세 보기" }).click();
+  await page.getByRole("button", { name: /^점심 검토/ }).click();
   await expect(page.getByRole("dialog")).toContainText("보존할 메모");
   await expect(page.getByRole("dialog")).toContainText("생활비 카드");
   await page.getByRole("button", { name: "수정", exact: true }).click();
@@ -152,7 +152,7 @@ test("failed category rename retains names and draft, retry keeps links across t
 
 test("failed entry save keeps the draft and shows the error inside the dialog; retry creates once", async ({ page }) => {
   await load(page);
-  await page.locator("header").getByRole("button", { name: "새 내역", exact: true }).click();
+  await page.getByRole("button", { name: "새 내역", exact: true }).click();
   await page.getByLabel("내역 이름").fill("재시도 지출"); await page.locator("#entry-amount").fill("3000");
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
@@ -174,7 +174,7 @@ test("mobile entry saves and reloads at 320, 390 and 768px using the local New Y
   await page.clock.setFixedTime(new Date("2026-12-31T15:30:00Z"));
   for (const width of [320, 390, 768]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.locator("header").getByRole("button", { name: /^(새 내역|추가)$/ }).click();
+    await page.getByRole("button", { name: "새 내역", exact: true }).click();
     await expect(page.locator("#entry-date")).toHaveValue("2027-01-01");
     await page.getByLabel("내역 이름").fill(`모바일 지출 ${width}`);
     await page.locator("#entry-amount").fill("3000");
@@ -306,7 +306,7 @@ test("XLSX preview shows sample rows and row/sheet warnings; repeat import skips
 
 test("수입 유형은 저장·재조회되고 주식 주문은 새로 만들 수 없다", async ({ page }) => {
   await load(page);
-  await page.locator("header").getByRole("button", { name: "새 내역", exact: true }).click();
+  await page.getByRole("button", { name: "새 내역", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "주식 주문", exact: true })).toHaveCount(0);
   await dialog.getByRole("button", { name: "수입", exact: true }).click();
@@ -321,14 +321,14 @@ test("수입 유형은 저장·재조회되고 주식 주문은 새로 만들 �
   expect(records[0].incomeDetails).toMatchObject({ source: "other", payer: "부모님" });
   await page.reload();
   await nav(page, "수입·지출");
-  await page.getByRole("button", { name: "용돈 받음 상세 보기" }).click();
+  await page.getByRole("button", { name: /^용돈 받음/ }).click();
   await expect(page.getByRole("dialog")).toContainText("수입");
 });
 
 test("공동가계부는 수입·지출·적금·계를 개인 기록과 섞지 않고 저장한다", async ({ page }) => {
   await load(page);
   const dialog = page.getByRole("dialog");
-  const add = () => page.locator("header").getByRole("button", { name: "새 내역", exact: true }).click();
+  const add = () => page.getByRole("button", { name: "새 내역", exact: true }).click();
   const save = async () => { await page.getByRole("button", { name: /^(내역|변경) 저장$/ }).click(); await expect(dialog).toHaveCount(0); };
   await nav(page, "작업 관리");
   await page.getByRole("button", { name: "공동가계부", exact: true }).click();
@@ -346,7 +346,8 @@ test("공동가계부는 수입·지출·적금·계를 개인 기록과 섞지 
   await page.getByLabel("내역 이름").fill("생활비 입금");
   await page.locator("#entry-amount").fill("1500000");
   await save();
-  await page.getByRole("button", { name: /^계 바로 입력$/ }).click();
+  await add();
+  await dialog.getByRole("button", { name: "계", exact: true }).click();
   await page.getByLabel("내역 이름").fill("가족 계");
   await page.getByLabel("지금까지 낸 금액").fill("2400000");
   await page.getByLabel("계주·모임").fill("큰이모");
@@ -354,7 +355,8 @@ test("공동가계부는 수입·지출·적금·계를 개인 기록과 섞지 
   await page.getByLabel("받을 곗돈").fill("3600000");
   await page.getByLabel("곗돈 받는 날").fill("2027-04-01");
   await save();
-  await page.getByRole("button", { name: /^적금 바로 입력$/ }).click();
+  await add();
+  await dialog.getByRole("button", { name: "적금", exact: true }).click();
   await expect(page.getByLabel("받을 곗돈")).toHaveCount(0);
   await page.getByLabel("내역 이름").fill("여행 적금");
   await page.getByLabel("지금까지 모은 금액").fill("1000000");
@@ -393,7 +395,7 @@ test("공동가계부는 수입·지출·적금·계를 개인 기록과 섞지 
   expect(await stored(page, "sharedTransactions")).toHaveLength(3);
 
   await nav(page, "수입·지출");
-  await page.getByRole("button", { name: "주말 장보기 상세 보기" }).click();
+  await page.getByRole("button", { name: /^주말 장보기/ }).click();
   await page.getByRole("button", { name: "삭제", exact: true }).click();
   await expect(page.getByRole("alertdialog")).toContainText("함께 쓰는 사람에게서도 사라지고");
   await page.getByRole("button", { name: "삭제하기" }).click();

@@ -1,9 +1,19 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import "@kfonts/nanum-square-round/index.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "가계부 · 금융 워크스페이스",
+  title: "가계부",
   description: "수입·지출, 자산, 작업을 한곳에서 관리하는 가계부",
+};
+
+export const viewport: Viewport = {
+  // Lets the tab bar pad itself clear of the home indicator on iPhones.
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fcf0e7" },
+    { media: "(prefers-color-scheme: dark)", color: "#1f1718" },
+  ],
 };
 
 // Runs before paint so a stored light theme never flashes the dark palette.

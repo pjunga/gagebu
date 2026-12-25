@@ -40,7 +40,7 @@ export default function ThemeToggle({ className = "" }: { className?: string }) 
       onClick={toggle}
       aria-label={isDark ? "라이트 모드로 전환" : "다크 모드로 전환"}
       title={isDark ? "라이트 모드" : "다크 모드"}
-      className={`group inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-line bg-card text-muted transition hover:-translate-y-0.5 hover:border-line-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:h-10 lg:w-10 ${className}`}
+      className={`group inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-card-strong text-muted transition hover:bg-hover hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-focus lg:h-10 lg:w-10 ${className}`}
     >
       <span className="transition-transform duration-300 group-hover:rotate-12">
         <Icon name={isDark ? "sun" : "moon"} size={17} />

@@ -7,6 +7,7 @@ import {
   savingsStatus,
   isAssetInYear,
   isForeignCurrency,
+  nextMonthOf,
   previousMonthOf,
   relativeDay,
   totalByCurrency,
@@ -151,6 +152,12 @@ test("previousMonthOf steps the month without a timezone shift", () => {
   assert.equal(previousMonthOf("2026-01"), "2025-12");
   assert.equal(previousMonthOf("2026-12"), "2026-11");
   assert.equal(previousMonthOf("nonsense"), "nonsense");
+});
+
+test("nextMonthOf rolls December into the next year and leaves bad input alone", () => {
+  assert.equal(nextMonthOf("2026-09"), "2026-10");
+  assert.equal(nextMonthOf("2026-12"), "2027-01");
+  assert.equal(nextMonthOf(""), "");
 });
 
 test("formatMoney survives a currency code Intl cannot parse", () => {
