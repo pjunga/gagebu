@@ -407,6 +407,7 @@ test("공동가계부 화면은 320·390·768·1440px에서 넘치지 않고 눌
     { id: "rent", type: "expense", category: "주거·관리비", amount: 750_000, memo: "월세", date: "2026-09-01", recordedBy: "이름이 아주 긴 사람의 표시 이름" },
   ], sharedAssets: [
     { id: "gye", institution: "대학 동기 모임", accountName: "결혼 준비하면서 시작한 가족 계", assetType: "gye", balance: 12_000_000, payoutAmount: 36_000_000, startDate: "2026-01-01", maturityDate: "2026-10-01" },
+    { id: "deposit", institution: "우리은행", accountName: "전세 보증금 적금", assetType: "savings", balance: 120_000_000, startDate: "2026-01-01" },
   ] });
   await page.getByRole("button", { name: "공동가계부", exact: true }).click();
   for (const width of [320, 390, 768, 1440]) {
@@ -414,12 +415,12 @@ test("공동가계부 화면은 320·390·768·1440px에서 넘치지 않고 눌
     for (const view of ["한눈에 보기", "수입·지출", "자산"]) {
       await nav(page, view);
       await page.screenshot({ path: test.info().outputPath(`shared-${view}-${width}.png`), fullPage: true });
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), `${view} ${width}px에서 화면 밖으로 나간 폭`).toBeLessThanOrEqual(0);
       const misplaced = await page.locator("main button, main select, main input").evaluateAll((elements, width) => elements.filter(element => {
         const rect = element.getBoundingClientRect();
         return rect.width > 0 && (rect.right > innerWidth - 16 || (width < 1024 && (rect.width < 44 || rect.height < 44)));
       }).map(element => element.outerHTML.slice(0, 100)), width);
-      expect(misplaced).toEqual([]);
+      expect(misplaced, `${view} ${width}px`).toEqual([]);
     }
   }
 });
