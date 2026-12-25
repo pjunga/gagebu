@@ -7,6 +7,8 @@ import {
   type BaseEntity,
   type IncomeDetails,
   type SavingsAccount,
+  type SharedAsset,
+  type SharedTransaction,
   type StockOrder,
   type Transaction,
   type WorkCategoryRecord,
@@ -33,6 +35,8 @@ export const LOCAL_STORAGE_KEYS = {
   stockOrders: "gagebu:stock-orders:v1",
   workItems: "gagebu:work-items:v1",
   workCategories: "gagebu:work-categories:v1",
+  sharedTransactions: "gagebu:shared-transactions:v1",
+  sharedAssets: "gagebu:shared-assets:v1",
 } as const;
 
 export type StorageLike = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -558,6 +562,14 @@ export function createLocalRepositories(
     key: LOCAL_STORAGE_KEYS.workCategories,
     storage,
   });
+  const sharedTransactions = new LocalStorageRepository<SharedTransaction>({
+    key: LOCAL_STORAGE_KEYS.sharedTransactions,
+    storage,
+  });
+  const sharedAssets = new LocalStorageRepository<SharedAsset>({
+    key: LOCAL_STORAGE_KEYS.sharedAssets,
+    storage,
+  });
   return {
     initializeWorkCategories: () => workCategories.initialize(defaultWorkCategories()),
     async renameWorkCategory(id, name) {
@@ -577,6 +589,8 @@ export function createLocalRepositories(
     stockOrders,
     workItems,
     workCategories,
+    sharedTransactions,
+    sharedAssets,
     savings: savingsAccounts,
     stocks: stockOrders,
     work: workItems,

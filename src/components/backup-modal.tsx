@@ -64,7 +64,7 @@ export default function BackupModal({ repositories, onClose, onSaved, onBusyChan
   return <div className="fixed inset-0 z-50 flex items-end justify-center bg-scrim backdrop-blur-sm sm:items-center sm:p-6">
     <div ref={ref} role="dialog" aria-modal="true" aria-labelledby="backup-title" className="max-h-[94dvh] w-full max-w-xl overflow-y-auto rounded-t-3xl border border-line-strong bg-surface p-5 shadow-2xl sm:rounded-3xl sm:p-6">
       <div className="flex items-start justify-between gap-3"><h2 id="backup-title" className="text-xl font-semibold text-ink">백업·복원</h2><button type="button" className={button} disabled={busy} onClick={onClose} aria-label="백업 닫기">닫기</button></div>
-      <p className="mt-3 text-sm leading-6 text-muted">수입·지출, 예금·적금, 주식 주문, 작업과 카테고리를 JSON 파일로 보관합니다.</p>
+      <p className="mt-3 text-sm leading-6 text-muted">수입·지출, 예금·적금, 주식 주문, 작업과 카테고리, 공동가계부를 JSON 파일로 보관합니다.</p>
       <button type="button" className={`${button} mt-4 w-full bg-emerald-400 text-slate-950`} disabled={busy} onClick={download}>전체 백업 다운로드</button>
       <div className="mt-6 border-t border-line pt-5"><label htmlFor="backup-file" className="text-sm font-medium text-body">복원할 JSON 파일 (최대 20MB)</label><input id="backup-file" type="file" accept=".json,application/json" disabled={busy} className="mt-3 min-h-11 w-full min-w-0 text-sm text-body file:mr-2 file:min-h-11 file:rounded-xl file:border-0 file:bg-card-strong file:px-3 file:text-body" onChange={event => { void select(event.target.files?.[0]); event.target.value = ""; }} /></div>
       {backup && <div className="mt-4">

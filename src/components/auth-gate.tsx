@@ -42,6 +42,12 @@ const NO_ACCESS_MESSAGE = "이 Google 계정은 접근 권한이 없습니다.";
 
 const AuthenticatedUserContext = createContext<User | null>(null);
 
+/** Signs new rows of the shared ledger. Local and demo modes have no account. */
+export function useAccountName(): string | undefined {
+  const user = useContext(AuthenticatedUserContext);
+  return user?.displayName?.trim() || user?.email?.split("@")[0] || undefined;
+}
+
 export function AuthAccountControls() {
   const user = useContext(AuthenticatedUserContext);
 

@@ -6,6 +6,8 @@
 
 import type {
   SavingsAccount,
+  SharedAsset,
+  SharedTransaction,
   StockOrder,
   Transaction,
   WorkItem,
@@ -23,6 +25,8 @@ export interface DemoDataset {
   savingsAccounts: SavingsAccount[];
   stockOrders: StockOrder[];
   workItems: WorkItem[];
+  sharedTransactions: SharedTransaction[];
+  sharedAssets: SharedAsset[];
 }
 
 function shiftDays(iso: string, days: number): string {
@@ -60,6 +64,17 @@ const EXPENSES: [daysAgo: number, category: string, memo: string, amount: number
   [71, "주거·관리비", "아파트 관리비", 176_000],
   [75, "교육", "도서 구입", 52_000],
   [88, "식비", "장보기 · 마트", 71_100],
+];
+
+const SHARED_EXPENSES: [daysAgo: number, category: string, memo: string, amount: number, by: string][] = [
+  [0, "식비", "주말 장보기", 84_300, "민지"],
+  [2, "식비", "외식", 56_000, "준호"],
+  [4, "주거·관리비", "월세", 750_000, "준호"],
+  [7, "쇼핑", "침구 세트", 139_000, "민지"],
+  [10, "기타", "부모님 용돈", 300_000, "준호"],
+  [31, "식비", "주말 장보기", 91_200, "준호"],
+  [34, "주거·관리비", "월세", 750_000, "준호"],
+  [39, "주거·관리비", "도시가스", 48_700, "민지"],
 ];
 
 export function buildDemoData(today: string): DemoDataset {
@@ -365,7 +380,73 @@ export function buildDemoData(today: string): DemoDataset {
     },
   ];
 
-  return { transactions, savingsAccounts, stockOrders, workItems };
+  const sharedTransactions: SharedTransaction[] = SHARED_EXPENSES.map(([daysAgo, category, memo, amount, recordedBy]) => ({
+    id: `demo_shared_expense_${daysAgo}`,
+    source: "manual",
+    type: "expense",
+    category,
+    amount,
+    memo,
+    date: shiftDays(today, -daysAgo),
+    recordedBy,
+  }));
+  // Paid in today and a month ago, so both compared months have income.
+  for (const [daysAgo, amount, recordedBy] of [[0, 1_500_000, "준호"], [1, 1_500_000, "민지"], [30, 1_500_000, "준호"], [32, 1_300_000, "민지"]] as const) {
+    sharedTransactions.push({
+      id: `demo_shared_income_${daysAgo}`,
+      source: "manual",
+      type: "income",
+      category: "수입",
+      amount,
+      memo: "생활비 입금",
+      date: shiftDays(today, -daysAgo),
+      incomeDetails: { source: "other", payer: recordedBy },
+      recordedBy,
+    });
+  }
+
+  const sharedAssets: SharedAsset[] = [
+    {
+      id: "demo_shared_savings_1",
+      source: "manual",
+      institution: "우리은행",
+      accountName: "전세 보증금 적금",
+      assetType: "savings",
+      balance: 9_000_000,
+      monthlyContribution: 1_000_000,
+      startDate: shiftDays(today, -270),
+      maturityDate: shiftDays(today, 460),
+      recordedBy: "준호",
+    },
+    {
+      id: "demo_shared_savings_2",
+      source: "manual",
+      institution: "카카오뱅크",
+      accountName: "여행 적금",
+      assetType: "savings",
+      balance: 1_800_000,
+      monthlyContribution: 300_000,
+      startDate: shiftDays(today, -180),
+      maturityDate: shiftDays(today, 25),
+      recordedBy: "민지",
+    },
+    {
+      id: "demo_shared_gye_1",
+      source: "manual",
+      institution: "큰이모",
+      accountName: "가족 계",
+      assetType: "gye",
+      balance: 2_400_000,
+      monthlyContribution: 300_000,
+      payoutAmount: 3_600_000,
+      startDate: shiftDays(today, -240),
+      maturityDate: shiftDays(today, 120),
+      memo: "열두 명, 마지막 순번",
+      recordedBy: "민지",
+    },
+  ];
+
+  return { transactions, savingsAccounts, stockOrders, workItems, sharedTransactions, sharedAssets };
 }
 
 /** Repositories pre-filled with the dummy dataset, backed by memory only. */
@@ -378,5 +459,7 @@ export function createDemoRepositories(
   storage.setItem(LOCAL_STORAGE_KEYS.savingsAccounts, JSON.stringify(data.savingsAccounts));
   storage.setItem(LOCAL_STORAGE_KEYS.stockOrders, JSON.stringify(data.stockOrders));
   storage.setItem(LOCAL_STORAGE_KEYS.workItems, JSON.stringify(data.workItems));
+  storage.setItem(LOCAL_STORAGE_KEYS.sharedTransactions, JSON.stringify(data.sharedTransactions));
+  storage.setItem(LOCAL_STORAGE_KEYS.sharedAssets, JSON.stringify(data.sharedAssets));
   return createLocalRepositories(storage);
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { AuthAccountControls } from "@/components/auth-gate";
+import { AuthAccountControls, useAccountName } from "@/components/auth-gate";
 
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ChangeEvent, FormEvent } from "react";
@@ -11,6 +11,9 @@ import {
   type WorkCategory,
   type WorkCategoryRecord,
   type SavingsAccount,
+  type SavingsAssetType,
+  type SharedAsset,
+  type SharedTransaction,
   type StockOrder,
   type RecordSource,
   type Transaction as DomainTransaction,
@@ -25,7 +28,6 @@ import {
   totalByCurrency,
   localDate,
   sortTasksByDeadline,
-  savingsStatus,
   type AssetStatus,
   isTaskInPeriod,
   taskDueDate,
@@ -34,7 +36,8 @@ import {
   taskStatusLabels,
   taskStatusOptions,
 } from "@/lib/finance-display";
-import { defaultDraft, recordToDraft, draftAmount, expenseCategories, type EntryKind, type EntryDraft, type FinanceRecord } from "@/lib/finance-entry";
+import { defaultDraft, recordToDraft, draftAmount, expenseCategories, toFinanceRecords, type EntryKind, type EntryDraft, type FinanceRecord } from "@/lib/finance-entry";
+import { draftToSharedAsset, draftToSharedTransaction, isGye, sharedAssetLabel, sharedAssetTotals } from "@/lib/shared-ledger";
 import { workCategoryFor, workCategoryName } from "@/lib/work-categories";
 import { createDemoRepositories } from "@/lib/demo-data";
 import { isFirebaseConfigured } from "@/lib/firebase";
@@ -50,6 +53,7 @@ import { FormError, useDialogFocus } from "./dialog";
 import BackupModal from "./backup-modal";
 
 export type ViewKey = "overview" | "transactions" | "assets" | "tasks";
+type LedgerKey = "personal" | "shared";
 export type { AssetStatus };
 export type WorkStatus = ReturnType<typeof taskStatus>;
 
@@ -94,8 +98,23 @@ const entrySelectedBorders: Record<EntryKind, string> = {
   "stock-order": "border-violet-400/60",
 };
 
+type EntryOption = { kind: EntryKind; label: string; icon: IconName; assetType?: SavingsAssetType };
+const entryOption = (kind: EntryKind): EntryOption => ({ kind, label: entryLabels[kind], icon: entryIcons[kind] });
+
 /** 주식 주문은 더 이상 새로 만들 수 없고, 기존 기록을 수정할 때만 유형으로 남는다. */
-const entryKindOptions: EntryKind[] = ["expense", "income", "salary", "side-income", "savings"];
+const personalEntryOptions = (["expense", "income", "salary", "side-income", "savings"] as const).map(entryOption);
+
+/** 적금과 계는 모두 자산으로 저장되고, 입력 항목의 이름만 다르다. */
+const sharedEntryOptions: EntryOption[] = [
+  entryOption("expense"),
+  entryOption("income"),
+  { ...entryOption("savings"), label: "적금", assetType: "savings" },
+  { ...entryOption("savings"), label: "계", icon: "users", assetType: "gye" },
+];
+
+const recordLabel = (record: FinanceRecord, shared: boolean) =>
+  shared && record.kind === "savings" ? sharedAssetLabel(record) : entryLabels[record.kind];
+const recordIcon = (record: FinanceRecord): IconName => (isGye(record) ? "users" : entryIcons[record.kind]);
 
 const assetStatusLabels: Record<AssetStatus, string> = {
   active: "운영 중",
@@ -192,15 +211,26 @@ function SideBadge({ side }: { side: "buy" | "sell" }) {
   );
 }
 
-function KindBadge({ kind }: { kind: EntryKind }) {
-  const tone = entryTones[kind];
+function KindBadge({ record, shared }: { record: FinanceRecord; shared: boolean }) {
   return (
     <span className="inline-flex items-center gap-1.5 text-xs text-body">
-      <span className={`flex h-6 w-6 items-center justify-center rounded-xl ${toneClasses(tone, true)}`}>
-        <Icon name={entryIcons[kind]} size={13} />
+      <span className={`flex h-6 w-6 items-center justify-center rounded-xl ${toneClasses(entryTones[record.kind], true)}`}>
+        <Icon name={recordIcon(record)} size={13} />
       </span>
-      {entryLabels[kind]}
+      {recordLabel(record, shared)}
     </span>
+  );
+}
+
+const ledgerLabels: Record<LedgerKey, string> = { personal: "내 가계부", shared: "공동가계부" };
+
+function LedgerSwitch({ ledger, onChange }: { ledger: LedgerKey; onChange: (ledger: LedgerKey) => void }) {
+  return (
+    <div role="group" aria-label="가계부 선택" className="flex flex-1 items-center gap-1 rounded-2xl bg-card-strong p-1">
+      {(Object.keys(ledgerLabels) as LedgerKey[]).map((key) => (
+        <button key={key} type="button" onClick={() => onChange(key)} aria-pressed={ledger === key} className={`min-h-11 flex-1 whitespace-nowrap rounded-xl px-2 text-xs font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:min-h-9 ${ledger === key ? "bg-emerald-400/20 text-ink shadow-sm" : "text-faint hover:text-ink"}`}>{ledgerLabels[key]}</button>
+      ))}
+    </div>
   );
 }
 
@@ -376,10 +406,38 @@ function SelectField({
   );
 }
 
+type UpdateDraft = <K extends keyof EntryDraft>(key: K, value: EntryDraft[K]) => void;
+
+/** 적금 and 계 ask for the same facts by different names; only a 계 pays out a lump sum. */
+function SharedAssetFields({ draft, update }: { draft: EntryDraft; update: UpdateDraft }) {
+  const gye = isGye(draft);
+  const amountField = (id: string, label: string, key: "monthlyContribution" | "payoutAmount") => (
+    <div>
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+      <div className="relative"><input id={id} type="number" inputMode="numeric" min="0" step="1" value={draft[key]} onChange={(event) => update(key, event.target.value)} className={`${fieldClass} pr-12 text-right tabular-nums`} placeholder="0" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-faint">원</span></div>
+    </div>
+  );
+  return (
+    <>
+      <div>
+        <FieldLabel htmlFor="shared-institution">{gye ? "계주·모임" : "금융 기관"}</FieldLabel>
+        <input id="shared-institution" value={draft.institution} onChange={(event) => update("institution", event.target.value)} className={fieldClass} placeholder={gye ? "예: 큰이모, 대학 동기" : "예: 저축 은행"} />
+      </div>
+      {amountField("shared-monthly", "월 납입액", "monthlyContribution")}
+      <div>
+        <FieldLabel htmlFor="shared-maturity">{gye ? "곗돈 받는 날" : "만기일"}</FieldLabel>
+        <input id="shared-maturity" type="date" value={draft.maturityDate} onChange={(event) => update("maturityDate", event.target.value)} className={fieldClass} />
+      </div>
+      {gye && amountField("shared-payout", "받을 곗돈", "payoutAmount")}
+    </>
+  );
+}
+
 function EntryModal({
   open,
   initial,
   editingId,
+  shared,
   workItems,
   saving,
   error,
@@ -389,6 +447,7 @@ function EntryModal({
   open: boolean;
   initial: EntryDraft;
   editingId?: string | null;
+  shared: boolean;
   workItems: WorkItem[];
   saving: boolean;
   error: string;
@@ -411,15 +470,16 @@ function EntryModal({
 
   if (!open) return null;
 
-  const update = <K extends keyof EntryDraft>(key: K, value: EntryDraft[K]) => {
+  const update: UpdateDraft = (key, value) => {
     setDraft((previous) => ({ ...previous, [key]: value }));
     setValidationError("");
   };
 
-  const handleKindChange = (kind: EntryKind) => {
+  const handleKindChange = ({ kind, assetType }: EntryOption) => {
     setDraft((previous) => ({
       ...previous,
       kind,
+      assetType: assetType ?? previous.assetType,
       title: previous.title === entryLabels[previous.kind] ? "" : previous.title,
       category: kind === "expense" ? previous.category || expenseCategories[0] : previous.category,
     }));
@@ -453,6 +513,8 @@ function EntryModal({
   };
 
   const isEditing = Boolean(editingId);
+  const options = shared ? sharedEntryOptions : initial.kind === "stock-order" ? [...personalEntryOptions, entryOption("stock-order")] : personalEntryOptions;
+  const sharedAsset = shared && draft.kind === "savings";
   const stockTotal = Number(draft.quantity) * Number(draft.unitPrice);
 
   return (
@@ -466,7 +528,7 @@ function EntryModal({
       >
         <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-5 sm:px-7">
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-300/80">기록하기</p>
+            <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-300/80">{shared ? "공동가계부에 기록하기" : "기록하기"}</p>
             <h2 id="entry-dialog-title" className="mt-1 text-xl font-semibold tracking-tight text-ink">
               {isEditing ? "내역 수정" : "새 내역 추가"}
             </h2>
@@ -485,23 +547,24 @@ function EntryModal({
         <form onSubmit={handleSubmit} className="overflow-y-auto px-5 py-5 sm:px-7 sm:py-6"><fieldset disabled={saving} className="min-w-0">
           <fieldset>
             <legend className="text-xs font-medium text-body">기록 유형</legend>
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-5">
-              {(initial.kind === "stock-order" ? [...entryKindOptions, "stock-order" as EntryKind] : entryKindOptions).map((kind) => {
-                const selected = draft.kind === kind;
+            <div className={`mt-3 grid grid-cols-2 gap-2 ${shared ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}>
+              {options.map((option) => {
+                const { kind, label, icon, assetType } = option;
+                const selected = draft.kind === kind && (!assetType || isGye(draft) === isGye({ assetType }));
                 return (
                   <button
-                    key={kind}
+                    key={label}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => handleKindChange(kind)}
+                    onClick={() => handleKindChange(option)}
                     className={`flex min-h-[74px] flex-col items-start justify-between rounded-3xl border px-3 py-3 text-left transition focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 ${
                       selected
                         ? `${entrySelectedBorders[kind]} ${toneClasses(entryTones[kind], true)}`
                         : "border-line bg-card-soft text-faint hover:border-line-strong hover:bg-card"
                     }`}
                   >
-                    <Icon name={entryIcons[kind]} size={17} />
-                    <span className="text-[11px] font-medium leading-4">{entryLabels[kind]}</span>
+                    <Icon name={icon} size={17} />
+                    <span className="text-[11px] font-medium leading-4">{label}</span>
                   </button>
                 );
               })}
@@ -528,7 +591,7 @@ function EntryModal({
                       : draft.kind === "side-income"
                         ? "예: 프로젝트 정산"
                         : draft.kind === "savings"
-                          ? "예: 정기예금"
+                          ? shared ? (isGye(draft) ? "예: 가족 계" : "예: 전세 보증금 적금") : "예: 정기예금"
                           : "예: ETF 매수"
                 }
               />
@@ -537,7 +600,7 @@ function EntryModal({
             {draft.kind !== "stock-order" ? (
               <div>
                 <FieldLabel htmlFor="entry-amount" required>
-                  {draft.kind === "salary" ? "순수령액" : draft.kind === "savings" ? "원금·예치 금액" : "금액"}
+                  {sharedAsset ? (isGye(draft) ? "지금까지 낸 금액" : "지금까지 모은 금액") : draft.kind === "salary" ? "순수령액" : draft.kind === "savings" ? "원금·예치 금액" : "금액"}
                 </FieldLabel>
                 <div className="relative">
                   <input
@@ -565,7 +628,7 @@ function EntryModal({
               </div>
             )}
             <div>
-              <FieldLabel htmlFor="entry-date" required>{draft.kind === "salary" ? "지급일" : draft.kind === "side-income" ? "발생일" : "날짜"}</FieldLabel>
+              <FieldLabel htmlFor="entry-date" required>{sharedAsset ? "시작일" : draft.kind === "salary" ? "지급일" : draft.kind === "side-income" ? "발생일" : "날짜"}</FieldLabel>
               <input id="entry-date" type="date" value={draft.kind === "salary" ? draft.paymentDate : draft.date} onChange={(event) => { const value = event.target.value; setDraft((previous) => ({ ...previous, date: value, paymentDate: value })); }} className={fieldClass} aria-invalid={Boolean(validationError)} aria-describedby={validationError ? "entry-validation-error" : undefined} />
             </div>
 
@@ -644,7 +707,9 @@ function EntryModal({
               </>
             )}
 
-            {draft.kind === "savings" && (
+            {sharedAsset && <SharedAssetFields draft={draft} update={update} />}
+
+            {draft.kind === "savings" && !shared && (
               <>
                 <SelectField id="savings-asset-type" label="자산 유형" value={draft.assetType === "savings" ? "적금" : "예금"} onChange={(value) => update("assetType", value === "적금" ? "savings" : "deposit")} options={["예금", "적금"]} />
                 <div>
@@ -663,8 +728,11 @@ function EntryModal({
                   <FieldLabel htmlFor="savings-balance">현재 잔액</FieldLabel>
                   <div className="relative"><input id="savings-balance" type="number" min="0" step="1" value={draft.balance} onChange={(event) => update("balance", event.target.value)} className={`${fieldClass} pr-12 text-right tabular-nums`} placeholder="예치 금액과 같으면 비워두세요" /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs text-faint">원</span></div>
                 </div>
-                <SelectField id="savings-status" label="상태" value={assetStatusLabels[savingsStatusOptions.includes(draft.status) ? draft.status : "active"]} onChange={(value) => update("status", savingsStatusOptions.find((status) => assetStatusLabels[status] === value) || "active")} options={savingsStatusOptions.map((status) => assetStatusLabels[status])} />
               </>
+            )}
+
+            {draft.kind === "savings" && (
+              <SelectField id="savings-status" label="상태" value={assetStatusLabels[savingsStatusOptions.includes(draft.status) ? draft.status : "active"]} onChange={(value) => update("status", savingsStatusOptions.find((status) => assetStatusLabels[status] === value) || "active")} options={savingsStatusOptions.map((status) => assetStatusLabels[status])} />
             )}
 
             {draft.kind === "stock-order" && (
@@ -736,11 +804,13 @@ function EntryModal({
 
 function DetailModal({
   record,
+  shared,
   onClose,
   onEdit,
   onDelete,
 }: {
   record: FinanceRecord | null;
+  shared: boolean;
   onClose: () => void;
   onEdit: (record: FinanceRecord) => void;
   onDelete: (record: FinanceRecord) => void;
@@ -748,14 +818,18 @@ function DetailModal({
   const dialogRef = useDialogFocus(Boolean(record), onClose);
 
   if (!record) return null;
+  const gye = isGye(record);
+  const sharedAsset = shared && record.kind === "savings";
   const detailRows = [
-    ["기록 유형", entryLabels[record.kind]],
-    ["날짜", dateText(record.date)],
+    ["기록 유형", recordLabel(record, shared)],
+    [sharedAsset ? "시작일" : "날짜", dateText(record.date)],
     record.category ? ["카테고리", record.category] : null,
     record.source ? ["출처", record.source] : null,
-    record.institution ? ["기관", record.institution] : null,
-    record.account ? ["계좌·수단", record.account] : null,
-    record.maturityDate ? ["만기일", dateText(record.maturityDate)] : null,
+    record.institution ? [gye ? "계주·모임" : "기관", record.institution] : null,
+    record.account && !sharedAsset ? ["계좌·수단", record.account] : null,
+    sharedAsset && record.monthlyContribution ? ["월 납입액", currency(record.monthlyContribution)] : null,
+    record.payoutAmount ? ["받을 곗돈", currency(record.payoutAmount)] : null,
+    record.maturityDate ? [gye ? "곗돈 받는 날" : "만기일", dateText(record.maturityDate)] : null,
     record.ticker ? ["종목 코드", record.ticker] : null,
     record.quantity ? ["수량", `${record.quantity.toLocaleString("ko-KR")}주`] : null,
     record.unitPrice ? ["주문 단가", currency(record.unitPrice, record.currency)] : null,
@@ -763,6 +837,7 @@ function DetailModal({
     record.kind !== "stock-order" && record.status && assetStatusLabels[record.status as AssetStatus]
       ? ["상태", assetStatusLabels[record.status as AssetStatus]]
       : null,
+    record.recordedBy ? ["기록한 사람", record.recordedBy] : null,
   ].filter(Boolean) as string[][];
 
   return (
@@ -770,7 +845,7 @@ function DetailModal({
       <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="detail-dialog-title" className="w-full max-w-lg overflow-hidden rounded-t-3xl border border-line-strong bg-surface shadow-2xl shadow-black/50 sm:rounded-3xl">
         <div className="flex items-start justify-between border-b border-line px-5 py-5 sm:px-7">
           <div className="min-w-0">
-            <KindBadge kind={record.kind} />
+            <KindBadge record={record} shared={shared} />
             <h2 id="detail-dialog-title" className="mt-3 truncate text-xl font-semibold text-ink">{record.title}</h2>
             <p className={`mt-2 text-2xl font-semibold tabular-nums ${record.kind === "expense" ? "text-rose-200" : "text-emerald-200"}`}>
               {record.kind === "expense" ? "−" : record.kind === "stock-order" && record.side === "sell" ? "+" : "+"}{currency(record.amount, record.currency)}
@@ -800,12 +875,14 @@ function DetailModal({
 
 function DeleteDialog({
   record,
+  shared,
   saving,
   error,
   onClose,
   onConfirm,
 }: {
   record: FinanceRecord | null;
+  shared: boolean;
   saving: boolean;
   error: string;
   onClose: () => void;
@@ -818,7 +895,7 @@ function DeleteDialog({
       <div ref={dialogRef} role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-copy" className="w-full max-w-sm rounded-3xl border border-line-strong bg-surface p-6 shadow-2xl shadow-black/60">
         <span className="flex h-11 w-11 items-center justify-center rounded-3xl bg-rose-500/10 text-rose-200"><Icon name="trash" size={20} /></span>
         <h2 id="delete-title" className="mt-5 text-lg font-semibold text-ink">내역을 삭제할까요?</h2>
-        <p id="delete-copy" className="mt-2 text-sm leading-6 text-muted"><span className="font-medium text-body">{record.title}</span> 내역을 삭제하면 다시 복구할 수 없습니다.</p>
+        <p id="delete-copy" className="mt-2 text-sm leading-6 text-muted"><span className="font-medium text-body">{record.title}</span> 내역을 삭제하면 {shared && "함께 쓰는 사람에게서도 사라지고 "}다시 복구할 수 없습니다.</p>
         <FormError message={error} />
         <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <button type="button" onClick={onClose} disabled={saving} className="h-11 rounded-2xl px-4 text-sm font-medium text-muted transition hover:bg-card-strong hover:text-ink focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300">취소</button>
@@ -988,6 +1065,9 @@ const navItems: { key: ViewKey; label: string; icon: IconName; description: stri
   { key: "assets", label: "자산", icon: "pie-chart", description: "예금과 투자" },
   { key: "tasks", label: "작업 관리", icon: "briefcase", description: "마감일과 진행 상태" },
 ];
+const sharedNavItems = navItems
+  .filter((item) => item.key !== "tasks")
+  .map((item) => (item.key === "assets" ? { ...item, description: "적금과 계" } : item));
 
 function formatRelativeDue(dateValue: string) {
   return relativeDay(dateValue, currentDate());
@@ -1004,6 +1084,7 @@ function MiniBar({ value, max, tone = "emerald" }: { value: number; max: number;
 
 function OverviewPanel({
   records,
+  shared,
   tasks,
   month,
   loading,
@@ -1013,11 +1094,12 @@ function OverviewPanel({
   onOpenDetail,
 }: {
   records: FinanceRecord[];
+  shared: boolean;
   tasks: WorkItem[];
   month: string;
   loading: boolean;
   onNavigate: (view: ViewKey) => void;
-  onAdd: (kind?: EntryKind) => void;
+  onAdd: (kind?: EntryKind, assetType?: SavingsAssetType) => void;
   onOpenImport: () => void;
   onOpenDetail: (record: FinanceRecord) => void;
 }) {
@@ -1051,7 +1133,7 @@ function OverviewPanel({
           <StatCard label={`${monthText(month)} 수입`} shortLabel={`${shortMonth(month)} 수입`} value={compactCurrency(income)} subtext={currency(income)} hint="전월 대비 확인" tone="emerald" icon="arrow-up" onClick={() => onNavigate("transactions")} />
           <StatCard label={`${monthText(month)} 지출`} shortLabel={`${shortMonth(month)} 지출`} value={compactCurrency(expense)} subtext={currency(expense)} hint="카테고리별 보기" tone="rose" icon="arrow-down" onClick={() => onNavigate("transactions")} />
           <StatCard label="전월 대비" value={previousRecords.length ? `${netChange >= 0 ? "+" : "−"}${compactCurrency(Math.abs(netChange))}` : "—"} subtext={previousRecords.length ? `${netChange >= 0 ? "+" : "−"}${currency(Math.abs(netChange))}` : `${shortMonth(previousMonth)} 기록 없음`} hint={previousRecords.length ? `${monthText(previousMonth)} 순현금 ${currency(previousNet)}` : undefined} tone={previousRecords.length && netChange < 0 ? "rose" : "sky"} icon="wallet" />
-          <StatCard label="현재 예금·적금 잔액" value={compactCurrency(savingsBalance)} subtext={`종료 제외 · ${assets.length}개 계좌`} tone="violet" icon="pie-chart" onClick={() => onNavigate("assets")} />
+          <StatCard label={shared ? "적금·계 합계" : "현재 예금·적금 잔액"} value={compactCurrency(savingsBalance)} subtext={`종료 제외 · ${assets.length}개${shared ? "" : " 계좌"}`} tone="violet" icon="pie-chart" onClick={() => onNavigate("assets")} />
         </>}
       </div>
 
@@ -1076,21 +1158,21 @@ function OverviewPanel({
         <section className="rounded-3xl border border-line bg-card p-5 sm:p-6">
           <SectionHeading eyebrow="Quick start" title="빠른 기록" />
           <div className="mt-5 grid grid-cols-2 gap-2">
-            {entryKindOptions.map((kind) => <button key={kind} type="button" onClick={() => onAdd(kind)} className="group flex items-center gap-3 rounded-3xl border border-line bg-card-soft px-3 py-3 last:col-span-2 text-left transition hover:border-line-strong hover:bg-card-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"><span className={`flex h-8 w-8 items-center justify-center rounded-2xl ${toneClasses(entryTones[kind], true)}`}><Icon name={entryIcons[kind]} size={16} /></span><span className="min-w-0"><span className="block truncate text-xs font-medium text-body">{entryLabels[kind]}</span><span className="mt-0.5 block text-[10px] text-faint">바로 입력</span></span></button>)}
+            {(shared ? sharedEntryOptions : personalEntryOptions).map(({ kind, label, icon, assetType }) => <button key={label} type="button" onClick={() => onAdd(kind, assetType)} className="group flex items-center gap-3 rounded-3xl border border-line bg-card-soft px-3 py-3 last:odd:col-span-2 text-left transition hover:border-line-strong hover:bg-card-strong focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"><span className={`flex h-8 w-8 items-center justify-center rounded-2xl ${toneClasses(entryTones[kind], true)}`}><Icon name={icon} size={16} /></span><span className="min-w-0"><span className="block truncate text-xs font-medium text-body">{label}</span><span className="mt-0.5 block text-[10px] text-faint">바로 입력</span></span></button>)}
           </div>
-          <div className="mt-5 border-t border-line pt-5"><button type="button" onClick={onOpenImport} className="flex w-full items-center gap-3 rounded-3xl border border-sky-400/20 bg-sky-500/[0.05] px-4 py-3 text-left transition hover:bg-sky-500/[0.1] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><span className="flex h-8 w-8 items-center justify-center rounded-2xl bg-sky-500/10 text-sky-200"><Icon name="upload" size={16} /></span><span><span className="block text-xs font-medium text-sky-100">엑셀에서 가져오기</span><span className="mt-0.5 block text-[10px] text-faint">기존 기록을 한 번에 추가</span></span><Icon name="chevron-right" size={15} className="ml-auto text-sky-300/60" /></button></div>
+          {!shared && <div className="mt-5 border-t border-line pt-5"><button type="button" onClick={onOpenImport} className="flex w-full items-center gap-3 rounded-3xl border border-sky-400/20 bg-sky-500/[0.05] px-4 py-3 text-left transition hover:bg-sky-500/[0.1] focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><span className="flex h-8 w-8 items-center justify-center rounded-2xl bg-sky-500/10 text-sky-200"><Icon name="upload" size={16} /></span><span><span className="block text-xs font-medium text-sky-100">엑셀에서 가져오기</span><span className="mt-0.5 block text-[10px] text-faint">기존 기록을 한 번에 추가</span></span><Icon name="chevron-right" size={15} className="ml-auto text-sky-300/60" /></button></div>}
         </section>
       </div>
 
-      <div className="grid gap-6 *:min-w-0 lg:grid-cols-2">
+      <div className={`grid gap-6 *:min-w-0 ${shared ? "" : "lg:grid-cols-2"}`}>
         <section className="rounded-3xl border border-line bg-card p-5 sm:p-6">
-          <SectionHeading eyebrow="Maturity watch" title="다가오는 만기" action={<button type="button" onClick={() => onNavigate("assets")} className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-xs font-medium text-muted transition hover:text-sky-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:mr-0 lg:min-h-0 lg:px-0">자산 보기 <Icon name="chevron-right" size={14} /></button>} />
-          <div className="mt-4 space-y-2">{maturities.length ? maturities.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-center gap-3 rounded-3xl border border-line bg-card-soft px-3.5 py-3 text-left transition hover:border-amber-300/30 hover:bg-amber-500/[0.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"><span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-200"><Icon name="calendar" size={16} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-body">{record.title}</span><span className="mt-0.5 block text-[11px] text-faint">{dateText(record.maturityDate)} · {formatRelativeDue(record.maturityDate || record.date)}</span></span><span className="text-sm font-medium tabular-nums text-body">{compactCurrency(record.amount)}</span></button>) : <EmptyState icon="calendar" title="예정된 만기가 없습니다" description="예금·적금 기록에 만기일을 입력하면 이곳에서 알려드려요." action={<button type="button" onClick={() => onAdd("savings")} className="min-h-11 rounded-2xl bg-sky-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-200 lg:min-h-0">자산 기록하기</button>} />}</div>
+          <SectionHeading eyebrow="Maturity watch" title={shared ? "다가오는 만기·곗돈" : "다가오는 만기"} action={<button type="button" onClick={() => onNavigate("assets")} className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-xs font-medium text-muted transition hover:text-sky-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:mr-0 lg:min-h-0 lg:px-0">자산 보기 <Icon name="chevron-right" size={14} /></button>} />
+          <div className="mt-4 space-y-2">{maturities.length ? maturities.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-center gap-3 rounded-3xl border border-line bg-card-soft px-3.5 py-3 text-left transition hover:border-amber-300/30 hover:bg-amber-500/[0.05] focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"><span className="flex h-9 w-9 items-center justify-center rounded-2xl bg-amber-500/10 text-amber-200"><Icon name="calendar" size={16} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-body">{record.title}</span><span className="mt-0.5 block text-[11px] text-faint">{dateText(record.maturityDate)} · {formatRelativeDue(record.maturityDate || record.date)}</span></span><span className="text-sm font-medium tabular-nums text-body">{compactCurrency(record.payoutAmount ?? record.amount)}</span></button>) : <EmptyState icon="calendar" title="예정된 만기가 없습니다" description={shared ? "적금 만기일이나 곗돈 받는 날을 입력하면 이곳에서 알려드려요." : "예금·적금 기록에 만기일을 입력하면 이곳에서 알려드려요."} action={<button type="button" onClick={() => onAdd("savings")} className="min-h-11 rounded-2xl bg-sky-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-200 lg:min-h-0">자산 기록하기</button>} />}</div>
         </section>
-        <section className="rounded-3xl border border-line bg-card p-5 sm:p-6">
+        {!shared && <section className="rounded-3xl border border-line bg-card p-5 sm:p-6">
           <SectionHeading eyebrow="To do" title="진행 중인 작업" action={<button type="button" onClick={() => onNavigate("tasks")} className="-mr-2 inline-flex min-h-11 items-center gap-1 rounded-xl px-2 text-xs font-medium text-muted transition hover:text-emerald-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:mr-0 lg:min-h-0 lg:px-0">작업 관리 <Icon name="chevron-right" size={14} /></button>} />
           <div className="mt-4 space-y-2">{ongoing.length ? ongoing.map((task) => <button type="button" key={task.id} onClick={() => onNavigate("tasks")} className="flex w-full items-center gap-3 rounded-3xl border border-line bg-card-soft px-3.5 py-3 text-left transition hover:border-emerald-300/30 hover:bg-emerald-500/[0.04] focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"><span className={`flex h-9 w-9 items-center justify-center rounded-2xl ${taskStatus(task) === "in-progress" ? "bg-sky-500/10 text-sky-200" : "bg-amber-500/10 text-amber-200"}`}><Icon name={taskStatus(task) === "in-progress" ? "refresh" : "calendar"} size={16} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-body">{task.title}</span><span className="mt-0.5 block truncate text-[11px] text-faint">{[taskCategory(task), taskDueDate(task) ? `마감 ${dateText(taskDueDate(task))}` : "마감일 미정", task.amount ? currency(task.amount) : "", task.description ?? ""].filter(Boolean).join(" · ")}</span></span><StatusBadge status={taskStatus(task)} /></button>) : <EmptyState icon="check" title="진행 중인 작업이 없습니다" description="새로운 작업을 추가하면 이곳에서 관리할 수 있어요." />}</div>
-        </section>
+        </section>}
       </div>
     </div>
   );
@@ -1098,6 +1180,7 @@ function OverviewPanel({
 
 function TransactionsPanel({
   records,
+  shared,
   month,
   setMonth,
   year,
@@ -1107,6 +1190,7 @@ function TransactionsPanel({
   onOpenImport,
 }: {
   records: FinanceRecord[];
+  shared: boolean;
   month: string;
   setMonth: (value: string) => void;
   year: string;
@@ -1119,7 +1203,9 @@ function TransactionsPanel({
   const [kind, setKind] = useState<"all" | EntryKind>("all");
   const [source, setSource] = useState("전체 출처");
   const [query, setQuery] = useState("");
-  const transactionKinds: EntryKind[] = ["expense", "income", "salary", "side-income"];
+  const transactionKinds: EntryKind[] = shared ? ["expense", "income"] : ["expense", "income", "salary", "side-income"];
+  const subLabel = (record: FinanceRecord) =>
+    [categorySubLabel(entryLabels[record.kind], record.category), record.recordedBy && `${record.recordedBy} 기록`].filter(Boolean).join(" · ");
   const transactionRecords = records.filter((record) => transactionKinds.includes(record.kind));
   const sourceOptions = ["전체 출처", ...new Set(transactionRecords.map(record => record.source).filter((value): value is string => Boolean(value)))];
   const visible = transactionRecords.filter((record) => {
@@ -1148,7 +1234,7 @@ function TransactionsPanel({
             </div>
             <div className="flex flex-wrap gap-2">
               {range === "month" ? <input aria-label="조회 월" type="month" value={month} onChange={(event) => { if (event.target.value) setMonth(event.target.value); }} className="h-11 rounded-xl border border-line bg-field px-3 text-xs text-body outline-none focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/15 lg:h-9" /> : <select aria-label="조회 연도" value={year} onChange={(event) => setYear(event.target.value)} className="h-11 rounded-xl border border-line bg-field px-3 text-xs text-body outline-none focus:border-emerald-400/60 focus:ring-2 focus:ring-emerald-400/15 lg:h-9"><option>{year}</option><option>{String(Number(year) - 1)}</option><option>{String(Number(year) + 1)}</option></select>}
-              <button type="button" onClick={onOpenImport} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-sky-400/20 px-3 text-xs font-medium text-sky-200 transition hover:bg-sky-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:h-9"><Icon name="upload" size={14} /> 가져오기</button>
+              {!shared && <button type="button" onClick={onOpenImport} className="inline-flex h-11 items-center gap-1.5 rounded-xl border border-sky-400/20 px-3 text-xs font-medium text-sky-200 transition hover:bg-sky-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:h-9"><Icon name="upload" size={14} /> 가져오기</button>}
               <button type="button" onClick={() => onAdd("expense")} className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-emerald-400 px-3 text-xs font-semibold text-slate-950 transition hover:bg-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 lg:h-9"><Icon name="plus" size={14} /> 내역 추가</button>
             </div>
           </div>
@@ -1158,9 +1244,9 @@ function TransactionsPanel({
           </div>
         </div>
         <div className="hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[680px] text-left text-sm"><caption className="sr-only">수입·지출 내역</caption><thead className="border-b border-line text-[11px] text-faint"><tr><th scope="col" className="px-5 py-2.5 font-medium">날짜</th><th scope="col" className="px-3 py-2.5 font-medium">유형</th><th scope="col" className="px-3 py-2.5 font-medium">내역</th><th scope="col" className="px-3 py-2.5 font-medium">출처·수단</th><th scope="col" className="px-3 py-2.5 text-right font-medium">금액</th><th scope="col" className="px-5 py-2.5 text-right font-medium">상세</th></tr></thead><tbody className="divide-y divide-line">{visible.map((record) => <tr key={record.id} className="group transition hover:bg-card-soft"><td className="whitespace-nowrap px-5 py-2 text-xs tabular-nums text-faint">{dateText(record.date)}</td><td className="px-3 py-2"><KindBadge kind={record.kind} /></td><td className="px-3 py-2"><p className="font-medium text-body">{record.title}</p>{categorySubLabel(entryLabels[record.kind], record.category) && <p className="mt-0.5 text-xs text-faint">{categorySubLabel(entryLabels[record.kind], record.category)}</p>}</td><td className="px-3 py-2 text-xs text-muted">{record.source || record.account || "—"}</td><td className={`whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums ${record.kind === "expense" ? "text-rose-200" : "text-emerald-200"}`}>{record.kind === "expense" ? "−" : "+"}{currency(record.amount)}</td><td className="px-5 py-2 text-right"><button type="button" onClick={() => onOpenDetail(record)} className="inline-flex h-11 w-11 items-center justify-center rounded-xl p-2 text-faint opacity-70 transition hover:bg-card-strong hover:text-ink focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:h-8 lg:w-8" aria-label={`${record.title} 상세 보기`}><Icon name="more" size={17} /></button></td></tr>)}</tbody></table>
+          <table className="w-full min-w-[680px] text-left text-sm"><caption className="sr-only">수입·지출 내역</caption><thead className="border-b border-line text-[11px] text-faint"><tr><th scope="col" className="px-5 py-2.5 font-medium">날짜</th><th scope="col" className="px-3 py-2.5 font-medium">유형</th><th scope="col" className="px-3 py-2.5 font-medium">내역</th><th scope="col" className="px-3 py-2.5 font-medium">출처·수단</th><th scope="col" className="px-3 py-2.5 text-right font-medium">금액</th><th scope="col" className="px-5 py-2.5 text-right font-medium">상세</th></tr></thead><tbody className="divide-y divide-line">{visible.map((record) => <tr key={record.id} className="group transition hover:bg-card-soft"><td className="whitespace-nowrap px-5 py-2 text-xs tabular-nums text-faint">{dateText(record.date)}</td><td className="px-3 py-2"><KindBadge record={record} shared={shared} /></td><td className="px-3 py-2"><p className="font-medium text-body">{record.title}</p>{subLabel(record) && <p className="mt-0.5 text-xs text-faint">{subLabel(record)}</p>}</td><td className="px-3 py-2 text-xs text-muted">{record.source || record.account || "—"}</td><td className={`whitespace-nowrap px-3 py-2 text-right font-semibold tabular-nums ${record.kind === "expense" ? "text-rose-200" : "text-emerald-200"}`}>{record.kind === "expense" ? "−" : "+"}{currency(record.amount)}</td><td className="px-5 py-2 text-right"><button type="button" onClick={() => onOpenDetail(record)} className="inline-flex h-11 w-11 items-center justify-center rounded-xl p-2 text-faint opacity-70 transition hover:bg-card-strong hover:text-ink focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300 lg:h-8 lg:w-8" aria-label={`${record.title} 상세 보기`}><Icon name="more" size={17} /></button></td></tr>)}</tbody></table>
         </div>
-        <div className="divide-y divide-line md:hidden">{visible.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-start gap-3 px-4 py-4 text-left transition hover:bg-card focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-300"><span className={`mt-0.5 flex h-9 w-9 items-center justify-center rounded-2xl ${toneClasses(entryTones[record.kind], true)}`}><Icon name={entryIcons[record.kind]} size={16} /></span><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-3"><span className="truncate text-sm font-medium text-body">{record.title}</span><span className={`shrink-0 text-sm font-semibold tabular-nums ${record.kind === "expense" ? "text-rose-200" : "text-emerald-200"}`}>{record.kind === "expense" ? "−" : "+"}{currency(record.amount)}</span></span><span className="mt-1 block text-[11px] text-faint">{dateText(record.date)} · {entryLabels[record.kind]}{categorySubLabel(entryLabels[record.kind], record.category) ? ` · ${categorySubLabel(entryLabels[record.kind], record.category)}` : ""}</span></span></button>)}</div>
+        <div className="divide-y divide-line md:hidden">{visible.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-start gap-3 px-4 py-4 text-left transition hover:bg-card focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-300"><span className={`mt-0.5 flex h-9 w-9 items-center justify-center rounded-2xl ${toneClasses(entryTones[record.kind], true)}`}><Icon name={entryIcons[record.kind]} size={16} /></span><span className="min-w-0 flex-1"><span className="flex items-center justify-between gap-3"><span className="truncate text-sm font-medium text-body">{record.title}</span><span className={`shrink-0 text-sm font-semibold tabular-nums ${record.kind === "expense" ? "text-rose-200" : "text-emerald-200"}`}>{record.kind === "expense" ? "−" : "+"}{currency(record.amount)}</span></span><span className="mt-1 block text-[11px] text-faint">{[dateText(record.date), entryLabels[record.kind], subLabel(record)].filter(Boolean).join(" · ")}</span></span></button>)}</div>
         {!visible.length && <div className="p-4 sm:p-5"><EmptyState icon="search" title="조건에 맞는 내역이 없습니다" description="조회 기간이나 필터를 바꾸거나, 새 내역을 추가해보세요." action={<button type="button" onClick={() => onAdd("expense")} className="min-h-11 rounded-2xl bg-emerald-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-emerald-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-200 lg:min-h-0">내역 추가</button>} /></div>}
         <div className="border-t border-line px-4 py-2 text-[11px] text-faint sm:px-5">총 {visible.length}건 · 금액은 원화 기준으로 표시됩니다.</div>
       </section>
@@ -1170,12 +1256,14 @@ function TransactionsPanel({
 
 function AssetsPanel({
   records,
+  shared,
   year,
   setYear,
   onAdd,
   onOpenDetail,
 }: {
   records: FinanceRecord[];
+  shared: boolean;
   year: string;
   setYear: (value: string) => void;
   onAdd: (kind?: EntryKind) => void;
@@ -1204,17 +1292,18 @@ function AssetsPanel({
     foreign.length ? `${foreign.map((entry) => `${entry.code} ${entry.count}건`).join(" · ")} 별도` : "";
   const totalNote = foreignNote(visibleTotals.foreign);
   const stockNote = foreignNote(stockTotals.foreign);
+  const sharedTotals = sharedAssetTotals(scoped);
   const maturities = assets.filter((record) => record.kind === "savings" && record.maturityDate && record.status !== "closed").sort((left, right) => (left.maturityDate || "").localeCompare(right.maturityDate || ""));
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3"><div className="rounded-3xl border border-sky-400/15 bg-sky-500/[0.05] p-4"><p className="text-xs text-sky-200/70">운영 계좌 잔액</p><p className="mt-2 text-xl font-semibold tabular-nums text-sky-100">{currency(visibleTotals.base)}</p>{totalNote && <p className="mt-1 text-[11px] text-sky-200/70">{totalNote}</p>}</div><div className="rounded-3xl border border-emerald-400/15 bg-emerald-500/[0.05] p-4"><p className="text-xs text-emerald-200/70">종료 계좌 기록</p><p className="mt-2 text-xl font-semibold tabular-nums text-emerald-100">{currency(savings)}</p></div><div className="rounded-3xl border border-violet-400/15 bg-violet-500/[0.05] p-4"><p className="text-xs text-violet-200/70">주식 주문 누적</p><p className="mt-2 text-xl font-semibold tabular-nums text-violet-100">{currency(stocks)}</p>{stockNote && <p className="mt-1 text-[11px] text-violet-200/70">{stockNote}</p>}</div></div>
+      {shared ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-3"><div className="rounded-3xl border border-sky-400/15 bg-sky-500/[0.05] p-4"><p className="text-xs text-sky-200/70">적금에 모은 금액</p><p className="mt-2 text-xl font-semibold tabular-nums text-sky-100">{currency(sharedTotals.savings)}</p></div><div className="rounded-3xl border border-emerald-400/15 bg-emerald-500/[0.05] p-4"><p className="text-xs text-emerald-200/70">계에 낸 금액</p><p className="mt-2 text-xl font-semibold tabular-nums text-emerald-100">{currency(sharedTotals.gye)}</p></div><div className="col-span-2 rounded-3xl border border-amber-400/15 bg-amber-500/[0.05] p-4 sm:col-span-1"><p className="text-xs text-amber-200/70">받을 곗돈</p><p className="mt-2 text-xl font-semibold tabular-nums text-amber-100">{currency(sharedTotals.payout)}</p></div></div> : <div className="grid grid-cols-2 gap-3 sm:grid-cols-3"><div className="rounded-3xl border border-sky-400/15 bg-sky-500/[0.05] p-4"><p className="text-xs text-sky-200/70">운영 계좌 잔액</p><p className="mt-2 text-xl font-semibold tabular-nums text-sky-100">{currency(visibleTotals.base)}</p>{totalNote && <p className="mt-1 text-[11px] text-sky-200/70">{totalNote}</p>}</div><div className="rounded-3xl border border-emerald-400/15 bg-emerald-500/[0.05] p-4"><p className="text-xs text-emerald-200/70">종료 계좌 기록</p><p className="mt-2 text-xl font-semibold tabular-nums text-emerald-100">{currency(savings)}</p></div><div className="rounded-3xl border border-violet-400/15 bg-violet-500/[0.05] p-4"><p className="text-xs text-violet-200/70">주식 주문 누적</p><p className="mt-2 text-xl font-semibold tabular-nums text-violet-100">{currency(stocks)}</p>{stockNote && <p className="mt-1 text-[11px] text-violet-200/70">{stockNote}</p>}</div></div>}
       <section className="rounded-3xl border border-line bg-card">
         <div className="flex flex-col gap-4 border-b border-line p-4 sm:p-5"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-faint">Portfolio</p><h2 className="mt-1 text-lg font-semibold text-ink">자산 목록</h2></div><div className="flex flex-wrap gap-2"><select aria-label="자산 연도" value={year} onChange={(event) => setYear(event.target.value)} className="h-11 rounded-xl border border-line bg-field px-3 text-xs text-body outline-none focus:border-sky-400/60 focus:ring-2 focus:ring-sky-400/15 lg:h-9"><option>{year}</option><option>{String(Number(year) - 1)}</option><option>{String(Number(year) + 1)}</option></select><button type="button" onClick={() => onAdd("savings")} className="inline-flex h-11 items-center gap-1.5 rounded-xl bg-sky-400 px-3 text-xs font-semibold text-slate-950 transition hover:bg-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-200 lg:h-9"><Icon name="plus" size={14} /> 자산 추가</button></div></div><div className="flex flex-wrap items-center gap-2"><SelectField compact="sm" id="asset-institution" label="기관" value={institution} onChange={setInstitution} options={institutionOptions} /><SelectField compact="sm" id="asset-status" label="상태" value={status === "전체 상태" ? "전체 상태" : assetStatusLabels[status as AssetStatus]} onChange={(value) => setStatus(value === "전체 상태" ? "전체 상태" : (Object.keys(assetStatusLabels) as AssetStatus[]).find((assetStatus) => assetStatusLabels[assetStatus] === value) || "전체 상태")} options={["전체 상태", ...Object.values(assetStatusLabels)]} /></div></div>
-        <div className="divide-y divide-line">{visible.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-center gap-3 px-4 py-4 text-left transition hover:bg-card-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300 sm:px-5"><span className={`flex h-10 w-10 items-center justify-center rounded-3xl ${toneClasses(entryTones[record.kind], true)}`}><Icon name={entryIcons[record.kind]} size={17} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-body">{record.title}</span><span className="mt-1 block truncate text-xs text-faint">{record.institution || "기관 미입력"} · {record.account || record.ticker || entryLabels[record.kind]}</span></span><span className="hidden sm:block">{record.kind === "stock-order" ? record.side && <SideBadge side={record.side} /> : <StatusBadge status={record.status} />}</span><span className="text-right"><span className="block text-sm font-semibold tabular-nums text-ink">{currency(record.amount, record.currency)}</span><span className="mt-1 block text-[11px] text-faint">{record.maturityDate ? `만기 ${dateText(record.maturityDate)}` : dateText(record.date)}</span></span></button>)}{!visible.length && <div className="p-4 sm:p-5"><EmptyState icon="pie-chart" title="조건에 맞는 자산이 없습니다" description="자산 기록을 추가하거나 필터를 조정해보세요." action={<button type="button" onClick={() => onAdd("savings")} className="min-h-11 rounded-2xl bg-sky-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-200 lg:min-h-0">자산 추가</button>} /></div>}</div>
+        <div className="divide-y divide-line">{visible.map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="flex w-full items-center gap-3 px-4 py-4 text-left transition hover:bg-card-soft focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sky-300 sm:px-5"><span className={`flex h-10 w-10 items-center justify-center rounded-3xl ${toneClasses(entryTones[record.kind], true)}`}><Icon name={recordIcon(record)} size={17} /></span><span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium text-body">{record.title}</span><span className="mt-1 block truncate text-xs text-faint">{shared ? [sharedAssetLabel(record), record.institution].filter(Boolean).join(" · ") : `${record.institution || "기관 미입력"} · ${record.account || record.ticker || entryLabels[record.kind]}`}</span></span><span className="hidden sm:block">{record.kind === "stock-order" ? record.side && <SideBadge side={record.side} /> : <StatusBadge status={record.status} />}</span><span className="text-right"><span className="block text-sm font-semibold tabular-nums text-ink">{currency(record.amount, record.currency)}</span><span className="mt-1 block text-[11px] text-faint">{record.maturityDate ? `${isGye(record) ? "수령" : "만기"} ${dateText(record.maturityDate)}` : dateText(record.date)}</span></span></button>)}{!visible.length && <div className="p-4 sm:p-5"><EmptyState icon="pie-chart" title="조건에 맞는 자산이 없습니다" description="자산 기록을 추가하거나 필터를 조정해보세요." action={<button type="button" onClick={() => onAdd("savings")} className="min-h-11 rounded-2xl bg-sky-400 px-3.5 py-2 text-xs font-semibold text-slate-950 hover:bg-sky-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-200 lg:min-h-0">자산 추가</button>} /></div>}</div>
         <div className="border-t border-line px-4 py-3 text-[11px] text-faint sm:px-5">총 {visible.length}개 · 상세를 누르면 수정·삭제할 수 있습니다.</div>
       </section>
-      <section className="rounded-3xl border border-amber-400/15 bg-amber-500/[0.04] p-5 sm:p-6"><SectionHeading eyebrow="Maturity watch" title="만기 일정" /><div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{maturities.slice(0, 6).map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="rounded-3xl border border-amber-300/15 bg-card-soft px-3.5 py-3 text-left transition hover:border-amber-300/35 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"><div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium text-amber-100">{record.title}</span><Icon name="chevron-right" size={14} className="text-amber-200/60" /></div><p className="mt-2 text-xs text-amber-100/60">{dateText(record.maturityDate)} · {formatRelativeDue(record.maturityDate || record.date)}</p></button>)}{!maturities.length && <p className="text-xs text-faint">등록된 만기 일정이 없습니다. 예금·적금에 만기일을 추가해보세요.</p>}</div></section>
+      <section className="rounded-3xl border border-amber-400/15 bg-amber-500/[0.04] p-5 sm:p-6"><SectionHeading eyebrow="Maturity watch" title={shared ? "만기·곗돈 일정" : "만기 일정"} /><div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">{maturities.slice(0, 6).map((record) => <button type="button" key={record.id} onClick={() => onOpenDetail(record)} className="rounded-3xl border border-amber-300/15 bg-card-soft px-3.5 py-3 text-left transition hover:border-amber-300/35 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300"><div className="flex items-center justify-between gap-2"><span className="truncate text-sm font-medium text-amber-100">{record.title}</span><Icon name="chevron-right" size={14} className="text-amber-200/60" /></div><p className="mt-2 text-xs text-amber-100/60">{dateText(record.maturityDate)} · {formatRelativeDue(record.maturityDate || record.date)}</p></button>)}{!maturities.length && <p className="text-xs text-faint">{shared ? "등록된 일정이 없습니다. 적금 만기일이나 곗돈 받는 날을 추가해보세요." : "등록된 만기 일정이 없습니다. 예금·적금에 만기일을 추가해보세요."}</p>}</div></section>
     </div>
   );
 }
@@ -1493,6 +1582,10 @@ export default function GagebuDashboard(props: { demo?: boolean }) {
 function Dashboard({ demo = false }: { demo?: boolean }) {
   const [repositories] = useState(() => (demo ? createDemoRepositories() : createDataRepositories()));
 
+  const accountName = useAccountName();
+
+  const [ledger, setLedger] = useState<LedgerKey>("personal");
+  const shared = ledger === "shared";
   const [activeView, setActiveView] = useState<ViewKey>("overview");
   const [selectedMonth, setSelectedMonth] = useState(currentMonth());
   const [selectedYear, setSelectedYear] = useState(currentYear());
@@ -1502,6 +1595,10 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
   const [workItems, setWorkItems] = useState<DomainWorkItem[]>([]);
   const [workCategories, setWorkCategories] = useState<WorkCategoryRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [sharedTransactions, setSharedTransactions] = useState<SharedTransaction[]>([]);
+  const [sharedAssets, setSharedAssets] = useState<SharedAsset[]>([]);
+  const [sharedLoading, setSharedLoading] = useState(true);
+  const [sharedError, setSharedError] = useState("");
   const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
   const entryIdRef = useRef<string | null>(null);
@@ -1560,65 +1657,46 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
     return () => { active = false; unsubscribers.forEach(stop => stop()); };
   }, [repositories]);
 
+  // Read only while it is on screen, and reported apart from the records above:
+  // a refused shared ledger must not put an error over the user's own.
+  useEffect(() => {
+    if (!shared) return;
+    let active = true;
+    const unsubscribers: (() => void)[] = [];
+    const ready = new Set<string>();
+    const onError = () => {
+      if (!active) return;
+      setSharedError("공동가계부를 불러오지 못했습니다. 잠시 후 새로고침해주세요.");
+      setSharedLoading(false);
+    };
+    const onReady = (key: string) => () => {
+      ready.add(key);
+      if (!active || ready.size < 2) return;
+      setSharedError("");
+      setSharedLoading(false);
+    };
+    void Promise.all([
+      repositories.sharedTransactions.subscribe(items => active && setSharedTransactions(items), onError, onReady("transactions")),
+      repositories.sharedAssets.subscribe(items => active && setSharedAssets(items), onError, onReady("assets")),
+    ]).then(stops => {
+      if (active) unsubscribers.push(...stops);
+      else stops.forEach(stop => stop());
+    }).catch(onError);
+    return () => { active = false; unsubscribers.forEach(stop => stop()); };
+  }, [repositories, shared]);
+
   useEffect(() => {
     if (!toast) return;
     const timeout = window.setTimeout(() => setToast(""), 3500);
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  const records = useMemo<FinanceRecord[]>(() => {
-    const transactionRecords: FinanceRecord[] = transactions.map((transaction) => {
-      const incomeSource = transaction.incomeDetails?.source;
-      const kind: EntryKind = transaction.type === "expense" ? "expense" : incomeSource === "salary" ? "salary" : incomeSource === "side-income" ? "side-income" : "income";
-      return {
-        id: transaction.id,
-        kind,
-        title: transaction.memo,
-        amount: transaction.amount,
-        date: transaction.date,
-        category: transaction.category,
-        source: transaction.type === "expense" ? transaction.expenseDetails?.merchant : transaction.incomeDetails?.employer || transaction.incomeDetails?.payer || transaction.incomeDetails?.sourceName,
-        account: transaction.type === "expense" ? transaction.expenseDetails?.paymentMethod : transaction.incomeDetails?.paymentDate,
-        payMonth: transaction.incomeDetails?.month,
-        count: transaction.incomeDetails?.count,
-        netAmount: transaction.incomeDetails?.netAmount,
-        workItemId: transaction.workItemId ?? transaction.incomeDetails?.workItemId,
-        note: transaction.type === "expense" ? transaction.expenseDetails?.note : transaction.incomeDetails?.note,
-      };
-    });
-    const savingsRecords: FinanceRecord[] = savingsAccounts.map((account) => ({
-      id: account.id,
-      kind: "savings",
-      title: account.accountName,
-      amount: account.balance ?? account.principal ?? 0,
-      date: account.startDate || account.createdAt?.slice(0, 10) || currentDate(),
-      institution: account.institution,
-      account: account.accountName,
-      maturityDate: account.maturityDate,
-      assetType: account.assetType,
-      monthlyContribution: account.monthlyContribution,
-      principal: account.principal,
-      balance: account.balance,
-      status: savingsStatus(account, currentDate()),
-      note: account.memo,
-    }));
-    const stockRecords: FinanceRecord[] = stockOrders.map((order) => ({
-      id: order.id,
-      kind: "stock-order",
-      title: order.name || `${order.ticker} ${order.side === "buy" ? "매수" : "매도"}`,
-      amount: order.totalAmount,
-      date: order.orderDate,
-      institution: order.broker,
-      ticker: order.ticker,
-      side: order.side,
-      quantity: order.quantity,
-      unitPrice: order.unitPrice,
-      principalOrBalance: order.principalOrBalance,
-      currency: order.currency,
-      note: order.memo,
-    }));
-    return [...transactionRecords, ...savingsRecords, ...stockRecords].sort((left, right) => right.date.localeCompare(left.date));
-  }, [savingsAccounts, stockOrders, transactions]);
+  const records = useMemo(
+    () => shared
+      ? toFinanceRecords(sharedTransactions, sharedAssets, [], currentDate())
+      : toFinanceRecords(transactions, savingsAccounts, stockOrders, currentDate()),
+    [shared, sharedTransactions, sharedAssets, transactions, savingsAccounts, stockOrders],
+  );
 
   const existingFingerprints = useMemo(
     () =>
@@ -1628,11 +1706,18 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
     [savingsAccounts, stockOrders, transactions, workItems],
   );
 
-  const openAdd = (kind: EntryKind = "expense") => {
+  const changeLedger = (next: LedgerKey) => {
+    setLedger(next);
+    setError("");
+    // 작업 관리 exists in the personal ledger only.
+    if (next === "shared" && activeView === "tasks") setActiveView("overview");
+  };
+
+  const openAdd = (kind: EntryKind = "expense", assetType: SavingsAssetType = shared ? "savings" : "deposit") => {
     setError("");
     entryIdRef.current = createEntityId("record");
     setEditingRecord(null);
-    setEntryDraft(defaultDraft(kind));
+    setEntryDraft({ ...defaultDraft(kind), assetType });
     setEntryOpen(true);
     setDetailRecord(null);
   };
@@ -1650,9 +1735,9 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
     kind === "savings" ? "savings" : kind === "stock-order" ? "stocks" : "transactions";
 
   const removeExistingRecord = async (record: FinanceRecord) => {
-    if (record.kind === "savings") return repositories.savingsAccounts.remove(record.id);
+    if (record.kind === "savings") return (shared ? repositories.sharedAssets : repositories.savingsAccounts).remove(record.id);
     if (record.kind === "stock-order") return repositories.stockOrders.remove(record.id);
-    return repositories.transactions.remove(record.id);
+    return (shared ? repositories.sharedTransactions : repositories.transactions).remove(record.id);
   };
 
   const handleSaveDraft = async (draft: EntryDraft) => {
@@ -1667,7 +1752,15 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
     if (!beginSave()) return false;
     setError("");
     try {
-      if (draft.kind === "savings") {
+      if (shared) {
+        // An edit by the other person does not change who added the row.
+        const recordedBy = editingRecord ? editingRecord.recordedBy : accountName;
+        if (draft.kind === "savings") {
+          await repositories.sharedAssets.upsert(draftToSharedAsset(draft, id, recordedBy, currentDate(), sharedAssets.find((asset) => asset.id === id)));
+        } else {
+          await repositories.sharedTransactions.upsert(draftToSharedTransaction(draft, id, recordedBy, sharedTransactions.find((transaction) => transaction.id === id)));
+        }
+      } else if (draft.kind === "savings") {
         // Same as the stock branch: the local repository replaces the stored item
         // wholesale, so spread the existing account before the form's own fields.
         await repositories.savingsAccounts.upsert({
@@ -1924,7 +2017,10 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
     }
   };
 
-  const activeNav = navItems.find((item) => item.key === activeView) || navItems[0];
+  const visibleNavItems = shared ? sharedNavItems : navItems;
+  const activeNav = visibleNavItems.find((item) => item.key === activeView) || visibleNavItems[0];
+  const visibleLoading = shared ? sharedLoading : loading;
+  const visibleError = error || (shared ? sharedError : "");
 
   return (
     <div
@@ -1944,10 +2040,11 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
             <p className="text-[10px] text-faint">오늘도 알뜰하게 ✿</p>
           </div>
         </div>
+        <div className="flex px-3 pt-5"><LedgerSwitch ledger={ledger} onChange={changeLedger} /></div>
         <nav aria-label="주 메뉴" className="flex-1 px-3 py-6">
           <p className="px-3 text-[10px] font-semibold uppercase tracking-[0.18em] text-faint">Workspace</p>
           <div className="mt-3 space-y-1.5">
-            {navItems.map((item) => (
+            {visibleNavItems.map((item) => (
               <button
                 key={item.key}
                 type="button"
@@ -1972,8 +2069,8 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
         <div className="border-t border-line p-3">
           <button type="button" onClick={() => setBackupOpen(true)} className="mb-2 min-h-11 w-full rounded-2xl border border-line px-3 text-left text-sm text-body focus-visible:ring-2 focus-visible:ring-emerald-300">백업·복원</button>
           <div className="flex items-center gap-2 rounded-2xl bg-card px-3 py-2.5" aria-label="저장 상태">
-            <span className={`h-2 w-2 rounded-full ${error ? "bg-rose-400" : saving || importing ? "bg-amber-400" : "bg-emerald-400"}`} />
-            <span role="status" className="text-[11px] text-faint">{loading ? "불러오는 중…" : saving ? "저장 중…" : importing ? "처리 중…" : error ? "저장 확인 필요" : toast ? "처리 완료" : demo ? "데모 · 임시 기록" : "기록 조회 완료"}</span>
+            <span className={`h-2 w-2 rounded-full ${visibleError ? "bg-rose-400" : saving || importing ? "bg-amber-400" : "bg-emerald-400"}`} />
+            <span role="status" className="text-[11px] text-faint">{visibleLoading ? "불러오는 중…" : saving ? "저장 중…" : importing ? "처리 중…" : visibleError ? "저장 확인 필요" : toast ? "처리 완료" : demo ? "데모 · 임시 기록" : "기록 조회 완료"}</span>
           </div>
         </div>
       </aside>
@@ -1983,22 +2080,22 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
           <div className="mx-auto flex h-[74px] max-w-[1440px] items-center justify-between gap-4 px-4 sm:px-7 xl:px-10">
             <div className="flex min-w-0 items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-300 to-emerald-500 text-emerald-950 lg:hidden">
-                <Icon name="wallet" size={18} />
+                <Icon name={shared ? "users" : "wallet"} size={18} />
               </div>
               <div className="min-w-0">
-                <p className={`text-[11px] font-medium ${demo ? "text-amber-300" : "text-faint"}`}>{demo ? "데모 · 더미 데이터 · 새로고침하면 초기화" : "나의 금융 워크스페이스"}</p>
+                <p className={`text-[11px] font-medium ${demo ? "text-amber-300" : "text-faint"}`}>{demo ? "데모 · 더미 데이터 · 새로고침하면 초기화" : shared ? "공동가계부" : "나의 금융 워크스페이스"}</p>
                 <h1 className="mt-0.5 truncate text-lg font-semibold tracking-tight text-ink">{activeNav.label}</h1>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
               <ThemeToggle />
-              <button
+              {!shared && <button
                 type="button"
                 onClick={() => setImportOpen(true)}
                 className="hidden h-10 items-center gap-1.5 rounded-2xl border border-sky-400/25 px-3 text-xs font-medium text-sky-200 transition hover:-translate-y-0.5 hover:bg-sky-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300 lg:inline-flex"
               >
                 <Icon name="upload" size={15} /> 가져오기
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={() => openAdd()}
@@ -2010,8 +2107,8 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
               <AuthAccountControls />
             </div>
           </div>
-          <nav aria-label="모바일 메뉴" style={{ gridTemplateColumns: `repeat(${navItems.length}, minmax(0, 1fr))` }} className="grid gap-1 border-t border-line px-2 py-1.5 lg:hidden">
-            {navItems.map((item) => (
+          <nav aria-label="모바일 메뉴" style={{ gridTemplateColumns: `repeat(${visibleNavItems.length}, minmax(0, 1fr))` }} className="grid gap-1 border-t border-line px-2 py-1.5 lg:hidden">
+            {visibleNavItems.map((item) => (
               <button
                 key={item.key}
                 type="button"
@@ -2033,20 +2130,23 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
         </header>
 
         <main className="mx-auto max-w-[1440px] px-4 pb-8 pt-4 sm:px-7 sm:pt-5 xl:px-10">
-          <button type="button" onClick={() => setBackupOpen(true)} className="mb-3 min-h-11 rounded-xl border border-line px-3 text-xs text-body focus-visible:ring-2 focus-visible:ring-emerald-300 lg:hidden">백업·복원</button>
-          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-sm text-faint">{activeView === "overview" ? "오늘의 금융 흐름을 가볍게 확인해보세요." : activeNav.description}</p><h2 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{activeNav.label}</h2></div>{activeView === "overview" && <div className="flex items-center gap-2"><label className="flex flex-1 items-center gap-2 rounded-2xl border border-line bg-card px-3 py-0"><Icon name="calendar" size={15} className="text-faint" /><span className="sr-only">기준 월</span><input type="month" value={selectedMonth} onChange={(event) => { if (event.target.value) setSelectedMonth(event.target.value); }} className="h-11 w-full bg-transparent text-xs text-body outline-none" /></label><button type="button" onClick={() => setImportOpen(true)} aria-label="엑셀 가져오기" className="flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-400/20 text-sky-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><Icon name="upload" size={16} /></button></div>}</div>
-          {error && <div role="alert" className="mb-5 flex items-start gap-3 rounded-3xl border border-rose-400/20 bg-rose-500/[0.07] px-4 py-3 text-sm text-rose-100"><Icon name="info" size={17} className="mt-0.5 text-rose-200" /><div className="flex-1"><p className="font-medium">작업을 완료하지 못했습니다.</p><p className="mt-1 text-xs text-rose-100/70">{error}</p></div><button type="button" onClick={() => setError("")} aria-label="오류 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-1 text-rose-200/70 hover:bg-rose-500/10 hover:text-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 lg:h-8 lg:w-8"><Icon name="close" size={15} /></button></div>}
-          {activeView === "overview" && <OverviewPanel records={records} tasks={displayedWorkItems} month={selectedMonth} loading={loading} onNavigate={setActiveView} onAdd={openAdd} onOpenImport={() => setImportOpen(true)} onOpenDetail={setDetailRecord} />}
-          {activeView === "transactions" && <TransactionsPanel records={records} month={selectedMonth} setMonth={setSelectedMonth} year={selectedYear} setYear={setSelectedYear} onAdd={openAdd} onOpenDetail={setDetailRecord} onOpenImport={() => setImportOpen(true)} />}
-          {activeView === "assets" && <AssetsPanel records={records} year={selectedYear} setYear={setSelectedYear} onAdd={openAdd} onOpenDetail={setDetailRecord} />}
+          <div className="mb-3 flex gap-2 lg:hidden">
+            <LedgerSwitch ledger={ledger} onChange={changeLedger} />
+            <button type="button" onClick={() => setBackupOpen(true)} className="min-h-11 shrink-0 rounded-xl border border-line px-3 text-xs text-body focus-visible:ring-2 focus-visible:ring-emerald-300">백업·복원</button>
+          </div>
+          <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between"><div><p className="text-sm text-faint">{activeView !== "overview" ? activeNav.description : shared ? "둘이 함께 쓰는 돈의 흐름이에요." : "오늘의 금융 흐름을 가볍게 확인해보세요."}</p><h2 className="mt-1 text-2xl font-semibold tracking-tight text-ink sm:text-3xl">{activeNav.label}</h2></div>{activeView === "overview" && <div className="flex items-center gap-2"><label className="flex flex-1 items-center gap-2 rounded-2xl border border-line bg-card px-3 py-0"><Icon name="calendar" size={15} className="text-faint" /><span className="sr-only">기준 월</span><input type="month" value={selectedMonth} onChange={(event) => { if (event.target.value) setSelectedMonth(event.target.value); }} className="h-11 w-full bg-transparent text-xs text-body outline-none" /></label>{!shared && <button type="button" onClick={() => setImportOpen(true)} aria-label="엑셀 가져오기" className="flex h-11 w-11 items-center justify-center rounded-2xl border border-sky-400/20 text-sky-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-300"><Icon name="upload" size={16} /></button>}</div>}</div>
+          {visibleError && <div role="alert" className="mb-5 flex items-start gap-3 rounded-3xl border border-rose-400/20 bg-rose-500/[0.07] px-4 py-3 text-sm text-rose-100"><Icon name="info" size={17} className="mt-0.5 text-rose-200" /><div className="flex-1"><p className="font-medium">작업을 완료하지 못했습니다.</p><p className="mt-1 text-xs text-rose-100/70">{visibleError}</p></div><button type="button" onClick={() => { setError(""); setSharedError(""); }} aria-label="오류 닫기" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl p-1 text-rose-200/70 hover:bg-rose-500/10 hover:text-rose-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-rose-300 lg:h-8 lg:w-8"><Icon name="close" size={15} /></button></div>}
+          {activeView === "overview" && <OverviewPanel records={records} shared={shared} tasks={displayedWorkItems} month={selectedMonth} loading={visibleLoading} onNavigate={setActiveView} onAdd={openAdd} onOpenImport={() => setImportOpen(true)} onOpenDetail={setDetailRecord} />}
+          {activeView === "transactions" && <TransactionsPanel key={ledger} records={records} shared={shared} month={selectedMonth} setMonth={setSelectedMonth} year={selectedYear} setYear={setSelectedYear} onAdd={openAdd} onOpenDetail={setDetailRecord} onOpenImport={() => setImportOpen(true)} />}
+          {activeView === "assets" && <AssetsPanel key={ledger} records={records} shared={shared} year={selectedYear} setYear={setSelectedYear} onAdd={openAdd} onOpenDetail={setDetailRecord} />}
           {activeView === "tasks" && <TasksPanel error={error} tasks={displayedWorkItems} categories={sortedWorkCategories} saving={saving} onStatusChange={handleTaskStatus} onCreateTask={handleCreateTask} onUpdateTask={handleUpdateTask} onDeleteTask={handleDeleteTask} onCreateCategory={handleCreateCategory} onRenameCategory={handleRenameCategory} onDeleteCategory={handleDeleteCategory} />}
         </main>
       </div>
 
       {toast && <div role="status" aria-live="polite" className="fixed bottom-5 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 rounded-3xl border border-emerald-400/20 bg-surface-strong px-4 py-3 text-sm text-emerald-100 shadow-2xl shadow-black/40"><Icon name="check" size={16} className="text-emerald-300" />{toast}</div>}
-      <DetailModal record={detailRecord} onClose={() => setDetailRecord(null)} onEdit={openEdit} onDelete={(record) => { setDetailRecord(null); setDeleteRecord(record); }} />
-      <DeleteDialog saving={saving} error={error} record={deleteRecord} onClose={() => { if (!saving) setDeleteRecord(null); }} onConfirm={handleDeleteConfirm} />
-      <EntryModal error={error} open={entryOpen} initial={entryDraft} editingId={editingRecord?.id} workItems={displayedWorkItems} saving={saving} onClose={() => { if (!saving) { setEntryOpen(false); setEditingRecord(null); } }} onSave={handleSaveDraft} />
+      <DetailModal record={detailRecord} shared={shared} onClose={() => setDetailRecord(null)} onEdit={openEdit} onDelete={(record) => { setDetailRecord(null); setDeleteRecord(record); }} />
+      <DeleteDialog saving={saving} error={error} record={deleteRecord} shared={shared} onClose={() => { if (!saving) setDeleteRecord(null); }} onConfirm={handleDeleteConfirm} />
+      <EntryModal error={error} open={entryOpen} initial={entryDraft} editingId={editingRecord?.id} shared={shared} workItems={displayedWorkItems} saving={saving} onClose={() => { if (!saving) { setEntryOpen(false); setEditingRecord(null); } }} onSave={handleSaveDraft} />
       {importOpen && <ImportModal importing={importing} onClose={() => { if (!importing) setImportOpen(false); }} onImport={handleImport} existingFingerprints={existingFingerprints} />}
       {backupOpen && <BackupModal repositories={repositories} onClose={() => setBackupOpen(false)} onSaved={setToast} onBusyChange={setImporting} onError={setError} />}
     </div>

@@ -5,6 +5,7 @@ service cloud.firestore {
     // The only place access is granted. The app ships no second list to keep
     // in sync; it asks Firestore whether the signed-in account is allowed.
     // Adding or removing someone means editing this list and deploying.
+    // Everyone on it also reads and writes the shared ledger further down.
     function isAllowedGoogleUser() {
       return request.auth != null
         && request.auth.token.firebase.sign_in_provider == "google.com"
@@ -323,6 +324,81 @@ service cloud.firestore {
         && optionalNonEmptyString(data, "sideIncomeTransactionId", 200)
         && (!("tags" in data) || (data["tags"] is list && data["tags"].size() <= 50))
         && optionalString(data, "memo", 1000);
+    }
+
+    // The shared ledger accepts the current shape only: unlike the personal
+    // collections it has no older documents to stay compatible with.
+    function validSharedTransaction(data, documentId) {
+      return data.keys().hasOnly([
+          "id", "createdAt", "updatedAt", "source", "fingerprint", "import",
+          "type", "category", "amount", "memo", "date", "incomeDetails",
+          "expenseDetails", "recordedBy"
+        ])
+        && validMetadata(data)
+        && "id" in data
+        && isNonEmptyString(data["id"], 200)
+        && data["id"] == documentId
+        && "type" in data
+        && (data["type"] == "income" || data["type"] == "expense")
+        && "category" in data
+        && isBoundedString(data["category"], 200)
+        && "amount" in data
+        && isMoney(data["amount"])
+        && "memo" in data
+        && isBoundedString(data["memo"], 1000)
+        && "date" in data
+        && isDateText(data["date"])
+        && (!("incomeDetails" in data) || validIncomeDetails(data["incomeDetails"]))
+        && (!("expenseDetails" in data) || (
+          data.expenseDetails is map
+          && data.expenseDetails.keys().hasOnly(["paymentMethod", "merchant", "note"])
+          && optionalString(data.expenseDetails, "paymentMethod", 200)
+          && optionalString(data.expenseDetails, "merchant", 200)
+          && optionalString(data.expenseDetails, "note", 1000)))
+        && optionalNonEmptyString(data, "recordedBy", 200);
+    }
+
+    function validSharedAsset(data, documentId) {
+      return data.keys().hasOnly([
+          "id", "createdAt", "updatedAt", "source", "fingerprint", "import",
+          "institution", "accountName", "assetType", "principal", "balance",
+          "monthlyContribution", "payoutAmount", "interestRate",
+          "interestAmount", "startDate", "maturityDate", "closedAt", "memo",
+          "recordedBy"
+        ])
+        && validMetadata(data)
+        && "id" in data
+        && isNonEmptyString(data["id"], 200)
+        && data["id"] == documentId
+        && "institution" in data
+        && isBoundedString(data["institution"], 200)
+        && "accountName" in data
+        && isNonEmptyString(data["accountName"], 200)
+        && "assetType" in data
+        && (data["assetType"] == "savings" || data["assetType"] == "gye")
+        && optionalMoney(data, "principal")
+        && optionalMoney(data, "balance")
+        && optionalMoney(data, "monthlyContribution")
+        && optionalMoney(data, "payoutAmount")
+        && optionalRate(data, "interestRate")
+        && optionalMoney(data, "interestAmount")
+        && optionalDate(data, "startDate")
+        && optionalDate(data, "maturityDate")
+        && (!("closedAt" in data) || isCalendarDay(data.closedAt))
+        && optionalString(data, "memo", 1000)
+        && optionalNonEmptyString(data, "recordedBy", 200);
+    }
+
+    match /households/main/transactions/{transactionId} {
+      allow read, delete: if isAllowedGoogleUser();
+      allow create, update: if isAllowedGoogleUser()
+        && validSharedTransaction(request.resource.data, transactionId);
+    }
+
+    match /households/main/savingsAccounts/{assetId} {
+      allow read, delete: if isAllowedGoogleUser();
+      allow create, update: if isAllowedGoogleUser()
+        && validSharedAsset(request.resource.data, assetId);
     }
 
     match /users/{userId}/transactions/{transactionId} {

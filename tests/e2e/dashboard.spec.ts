@@ -17,6 +17,8 @@ const initial = (): BackupData => ({
     { id: "legacy", title: "지난 마감 작업", workDate: "2026-09-01", status: "done", course: "숨겨진 과목", amount: 0 },
     { id: "soon", title: "가까운 마감 작업", category: "교수설계", dueDate: "2026-09-14", status: "in-progress" },
   ],
+  sharedTransactions: [],
+  sharedAssets: [],
 });
 async function load(page: Page, data = initial()) {
   await page.clock.setFixedTime(new Date("2026-09-12T12:00:00+09:00"));
@@ -321,4 +323,103 @@ test("수입 유형은 저장·재조회되고 주식 주문은 새로 만들 �
   await nav(page, "수입·지출");
   await page.getByRole("button", { name: "용돈 받음 상세 보기" }).click();
   await expect(page.getByRole("dialog")).toContainText("수입");
+});
+
+test("공동가계부는 수입·지출·적금·계를 개인 기록과 섞지 않고 저장한다", async ({ page }) => {
+  await load(page);
+  const dialog = page.getByRole("dialog");
+  const add = () => page.locator("header").getByRole("button", { name: "새 내역", exact: true }).click();
+  const save = async () => { await page.getByRole("button", { name: /^(내역|변경) 저장$/ }).click(); await expect(dialog).toHaveCount(0); };
+  await nav(page, "작업 관리");
+  await page.getByRole("button", { name: "공동가계부", exact: true }).click();
+  // 작업 관리와 엑셀 가져오기는 개인 가계부에만 있다
+  await expect(page.locator("nav:visible").getByRole("button")).toHaveText([/^한눈에 보기/, /^수입·지출/, /^자산/]);
+  await expect(page.getByRole("button", { name: /가져오기/ })).toHaveCount(0);
+
+  await add();
+  await expect(dialog.locator("[aria-pressed]")).toHaveText(["지출", "수입", "적금", "계"]);
+  await page.getByLabel("내역 이름").fill("주말 장보기");
+  await page.locator("#entry-amount").fill("84300");
+  await save();
+  await add();
+  await dialog.getByRole("button", { name: "수입", exact: true }).click();
+  await page.getByLabel("내역 이름").fill("생활비 입금");
+  await page.locator("#entry-amount").fill("1500000");
+  await save();
+  await page.getByRole("button", { name: /^계 바로 입력$/ }).click();
+  await page.getByLabel("내역 이름").fill("가족 계");
+  await page.getByLabel("지금까지 낸 금액").fill("2400000");
+  await page.getByLabel("계주·모임").fill("큰이모");
+  await page.getByLabel("월 납입액").fill("300000");
+  await page.getByLabel("받을 곗돈").fill("3600000");
+  await page.getByLabel("곗돈 받는 날").fill("2027-04-01");
+  await save();
+  await page.getByRole("button", { name: /^적금 바로 입력$/ }).click();
+  await expect(page.getByLabel("받을 곗돈")).toHaveCount(0);
+  await page.getByLabel("내역 이름").fill("여행 적금");
+  await page.getByLabel("지금까지 모은 금액").fill("1000000");
+  await page.getByLabel("금융 기관").fill("저축 은행");
+  await page.getByLabel("만기일").fill("");
+  await save();
+
+  await page.reload();
+  await expect(page.getByText("기록 조회 완료", { exact: true })).toBeAttached();
+  await expect(page.getByRole("button", { name: /2026년 9월 지출/ })).toContainText("₩0");
+  await page.getByRole("button", { name: "공동가계부", exact: true }).click();
+  await expect(page.getByRole("button", { name: /2026년 9월 수입/ })).toContainText("₩1,500,000");
+  await expect(page.getByRole("button", { name: /2026년 9월 지출/ })).toContainText("₩84,300");
+  await expect(page.getByRole("button", { name: /적금·계 합계/ })).toContainText("340만");
+  expect(await stored(page, "transactions")).toEqual([]);
+  expect(await stored(page, "savingsAccounts")).toHaveLength(1);
+  expect((await stored(page, "sharedTransactions")).map(item => [item.type, item.category, item.amount]).sort()).toEqual([["expense", "식비", 84_300], ["income", "수입", 1_500_000]]);
+  const asset = async (name: string) => (await stored(page, "sharedAssets")).find(item => item.accountName === name);
+  expect(await asset("가족 계")).toMatchObject({ assetType: "gye", institution: "큰이모", balance: 2_400_000, monthlyContribution: 300_000, payoutAmount: 3_600_000, maturityDate: "2027-04-01" });
+  expect(await asset("여행 적금")).toMatchObject({ assetType: "savings", institution: "저축 은행", balance: 1_000_000 });
+  expect((await asset("여행 적금"))?.maturityDate).toBeUndefined();
+
+  await openAsset(page, "가족 계");
+  await expect(dialog).toContainText("받을 곗돈₩3,600,000");
+  await expect(dialog).toContainText("곗돈 받는 날2027년 4월 1일");
+  await page.getByRole("button", { name: "수정", exact: true }).click();
+  await page.getByLabel("내역 이름").fill("이모네 계");
+  await page.getByLabel("지금까지 낸 금액").fill("2700000");
+  await save();
+  expect(await asset("이모네 계")).toMatchObject({ balance: 2_700_000, payoutAmount: 3_600_000 });
+  await openAsset(page, "이모네 계");
+  await page.getByRole("button", { name: "수정", exact: true }).click();
+  await dialog.getByRole("button", { name: "지출", exact: true }).click();
+  await save();
+  expect((await stored(page, "sharedAssets")).map(item => item.accountName)).toEqual(["여행 적금"]);
+  expect(await stored(page, "sharedTransactions")).toHaveLength(3);
+
+  await nav(page, "수입·지출");
+  await page.getByRole("button", { name: "주말 장보기 상세 보기" }).click();
+  await page.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("함께 쓰는 사람에게서도 사라지고");
+  await page.getByRole("button", { name: "삭제하기" }).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  expect(await stored(page, "sharedTransactions")).toHaveLength(2);
+  expect(await stored(page, "savingsAccounts")).toHaveLength(1);
+});
+
+test("공동가계부 화면은 320·390·768·1440px에서 넘치지 않고 눌러 쓸 수 있다", async ({ page }) => {
+  await load(page, { ...initial(), sharedTransactions: [
+    { id: "rent", type: "expense", category: "주거·관리비", amount: 750_000, memo: "월세", date: "2026-09-01", recordedBy: "이름이 아주 긴 사람의 표시 이름" },
+  ], sharedAssets: [
+    { id: "gye", institution: "대학 동기 모임", accountName: "결혼 준비하면서 시작한 가족 계", assetType: "gye", balance: 12_000_000, payoutAmount: 36_000_000, startDate: "2026-01-01", maturityDate: "2026-10-01" },
+  ] });
+  await page.getByRole("button", { name: "공동가계부", exact: true }).click();
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const view of ["한눈에 보기", "수입·지출", "자산"]) {
+      await nav(page, view);
+      await page.screenshot({ path: test.info().outputPath(`shared-${view}-${width}.png`), fullPage: true });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const misplaced = await page.locator("main button, main select, main input").evaluateAll((elements, width) => elements.filter(element => {
+        const rect = element.getBoundingClientRect();
+        return rect.width > 0 && (rect.right > innerWidth - 16 || (width < 1024 && (rect.width < 44 || rect.height < 44)));
+      }).map(element => element.outerHTML.slice(0, 100)), width);
+      expect(misplaced).toEqual([]);
+    }
+  }
 });
