@@ -38,7 +38,7 @@ import {
   taskStatusOptions,
 } from "@/lib/finance-display";
 import { defaultDraft, recordToDraft, draftAmount, expenseCategories, toFinanceRecords, type EntryKind, type EntryDraft, type FinanceRecord } from "@/lib/finance-entry";
-import { draftToSharedAsset, draftToSharedTransaction, isGye, sharedAssetLabel, sharedAssetTotals } from "@/lib/shared-ledger";
+import { addGyePayment, paidInMonth, removeGyePayment, draftToSharedAsset, draftToSharedTransaction, isGye, sharedAssetLabel, sharedAssetTotals } from "@/lib/shared-ledger";
 import { workCategoryFor, workCategoryName } from "@/lib/work-categories";
 import { createDemoRepositories } from "@/lib/demo-data";
 import { isFirebaseConfigured } from "@/lib/firebase";
@@ -735,9 +735,17 @@ function DetailModal({
   onClose,
   onEdit,
   onDelete,
+  saving,
+  error,
+  onPay,
+  onUnpay,
 }: {
   record: FinanceRecord | null;
   shared: boolean;
+  saving: boolean;
+  error: string;
+  onPay: (record: FinanceRecord) => void;
+  onUnpay: (record: FinanceRecord, date: string) => void;
   onClose: () => void;
   onEdit: (record: FinanceRecord) => void;
   onDelete: (record: FinanceRecord) => void;
@@ -789,6 +797,28 @@ function DetailModal({
               </div>
             ))}
           </dl>
+          {sharedAsset && gye && (
+            <section aria-label="저축 내역" className="mt-4">
+              <h3 className="text-sm font-bold text-ink">저축 내역</h3>
+              {record.payments?.length ? (
+                <ul className="mt-2 max-h-40 divide-y divide-line overflow-y-auto rounded-3xl bg-card-soft px-4">
+                  {[...record.payments].reverse().map((payment) => (
+                    <li key={payment.date} className="flex items-center justify-between gap-3 text-sm">
+                      <span className="text-faint">{dateText(payment.date)}</span>
+                      <span className="ml-auto tabular-nums text-body">{currency(payment.amount)}</span>
+                      <button type="button" disabled={saving} onClick={() => onUnpay(record, payment.date)} aria-label={`${dateText(payment.date)} 납입 취소`} className="h-11 rounded-full px-2 text-xs text-muted hover:text-ink disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">취소</button>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="mt-1 text-sm text-faint">아직 기록한 납입이 없습니다.</p>}
+              {record.status !== "closed" && (record.monthlyContribution ? (
+                <button type="button" disabled={saving || paidInMonth(record.payments, currentDate())} onClick={() => onPay(record)} className="mt-2 h-11 w-full rounded-full bg-primary text-sm font-semibold text-primary-ink hover:bg-primary-strong disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                  {paidInMonth(record.payments, currentDate()) ? "이번 달 납입 완료" : `이번 달 ${currency(record.monthlyContribution)} 납입`}
+                </button>
+              ) : <p className="mt-2 text-sm text-faint">수정에서 월 납입액을 적으면 납입을 기록할 수 있습니다.</p>)}
+              <FormError message={error} />
+            </section>
+          )}
           {record.note && <p className="mt-4 rounded-3xl bg-card px-4 py-3 text-sm leading-6 text-muted">{record.note}</p>}
           <div className="mt-5 flex gap-2">
             <button type="button" onClick={() => onDelete(record)} className="inline-flex h-11 items-center gap-2 rounded-full bg-rose-400/20 px-4 text-sm font-medium text-rose-200 transition hover:bg-rose-400/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"><Icon name="trash" size={16} /> 삭제</button>
@@ -1822,6 +1852,20 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
     }
   };
 
+  const updateGye = async (record: FinanceRecord, change: (asset: SharedAsset) => SharedAsset, done: string) => {
+    const asset = sharedAssets.find((item) => item.id === record.id);
+    if (!asset || !beginSave()) return;
+    setError("");
+    try {
+      await repositories.sharedAssets.upsert(change(asset));
+      setToast(done);
+    } catch (reason: unknown) {
+      setError(reason instanceof Error ? reason.message : "납입 내역을 저장하지 못했습니다. 잠시 후 다시 시도해주세요.");
+    } finally {
+      endSave();
+    }
+  };
+
   const handleDeleteConfirm = async () => {
     if (!deleteRecord) return;
     if (!beginSave()) return false;
@@ -2098,7 +2142,9 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
       </div>
 
       {toast && <div role="status" aria-live="polite" className="fixed bottom-24 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-5 py-3 text-sm font-bold text-primary-ink shadow-xl shadow-black/20 lg:bottom-6"><Icon name="check" size={16} />{toast}</div>}
-      <DetailModal record={detailRecord} shared={shared} onClose={() => setDetailRecord(null)} onEdit={openEdit} onDelete={(record) => { setDetailRecord(null); setDeleteRecord(record); }} />
+      <DetailModal record={records.find((item) => item.id === detailRecord?.id) ?? detailRecord} shared={shared} saving={saving} error={error}
+        onPay={(record) => updateGye(record, (asset) => addGyePayment(asset, currentDate()), "이번 달 납입을 기록했습니다.")}
+        onUnpay={(record, date) => updateGye(record, (asset) => removeGyePayment(asset, date), "납입 기록을 취소했습니다.")} onClose={() => setDetailRecord(null)} onEdit={openEdit} onDelete={(record) => { setDetailRecord(null); setDeleteRecord(record); }} />
       <DeleteDialog saving={saving} error={error} record={deleteRecord} shared={shared} onClose={() => { if (!saving) setDeleteRecord(null); }} onConfirm={handleDeleteConfirm} />
       <EntryModal error={error} open={entryOpen} initial={entryDraft} editingId={editingRecord?.id} shared={shared} workItems={displayedWorkItems} saving={saving} onClose={() => { if (!saving) { setEntryOpen(false); setEditingRecord(null); } }} onSave={handleSaveDraft} />
       {importOpen && <ImportModal importing={importing} onClose={() => { if (!importing) setImportOpen(false); }} onImport={handleImport} existingFingerprints={existingFingerprints} />}

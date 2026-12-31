@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { defaultDraft, recordToDraft, toFinanceRecords, type EntryDraft } from "./finance-entry";
 import { createLocalRepositories, createMemoryStorage } from "./local-repository";
-import { draftToSharedAsset, draftToSharedTransaction, sharedAssetTotals } from "./shared-ledger";
+import { addGyePayment, removeGyePayment, draftToSharedAsset, draftToSharedTransaction, sharedAssetTotals } from "./shared-ledger";
 
 const TODAY = "2026-12-24";
 const draft = (values: Partial<EntryDraft>): EntryDraft => ({ ...defaultDraft(), date: TODAY, ...values });
@@ -57,4 +57,15 @@ test("shared and personal records are stored apart", async () => {
   const reopened = createLocalRepositories(storage);
   assert.equal((await reopened.sharedTransactions.get("rent"))?.recordedBy, "준호");
   assert.equal((await reopened.sharedAssets.list()).length, 1);
+});
+
+test("a monthly 계 payment is recorded once a month, can be undone and survives editing", () => {
+  const gye = { id: "g", institution: "", accountName: "계", assetType: "gye" as const, balance: 100, monthlyContribution: 30 };
+  const paid = addGyePayment(gye, TODAY);
+  assert.deepEqual([paid.balance, paid.payments], [130, [{ date: TODAY, amount: 30 }]]);
+  assert.equal(addGyePayment(paid, "2026-12-31"), paid);
+  assert.equal(addGyePayment(paid, "2027-01-02").balance, 160);
+  const [record] = toFinanceRecords([], [paid], [], TODAY);
+  assert.deepEqual(draftToSharedAsset(recordToDraft(record), "g", undefined, TODAY, paid).payments, paid.payments);
+  assert.deepEqual([removeGyePayment(paid, TODAY).balance, removeGyePayment(paid, TODAY).payments], [100, []]);
 });

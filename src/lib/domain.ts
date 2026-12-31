@@ -106,7 +106,11 @@ export type SharedTransaction = Transaction & SharedRow;
 export type SharedAsset = SavingsAccount & SharedRow & {
   /** What a 계 pays out on its maturity date; balance is what was paid in. */
   payoutAmount?: number;
+  /** Monthly 계 payments recorded one by one; balance already includes them. */
+  payments?: GyePayment[];
 };
+
+export type GyePayment = { date: string; amount: number };
 
 export type StockOrderSide = "buy" | "sell";
 
