@@ -38,6 +38,7 @@ export type FinanceRecord = {
   unitPrice?: number;
   /** Shared ledger only: the lump sum a 계 pays out, and who added the row. */
   payoutAmount?: number;
+  payments?: SharedAsset["payments"];
   recordedBy?: string;
 };
 
@@ -190,6 +191,7 @@ export function toFinanceRecords(
     assetType: account.assetType,
     monthlyContribution: account.monthlyContribution,
     payoutAmount: account.payoutAmount,
+    payments: account.payments,
     principal: account.principal,
     balance: account.balance,
     status: savingsStatus(account, today),

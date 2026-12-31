@@ -4,7 +4,7 @@
  * own instead of reusing the personal one.
  */
 
-import type { SavingsAssetType, SharedAsset, SharedTransaction } from "./domain";
+import type { GyePayment, SavingsAssetType, SharedAsset, SharedTransaction } from "./domain";
 import { draftAmount, type EntryDraft, type FinanceRecord } from "./finance-entry";
 
 export const isGye = (item: { assetType?: SavingsAssetType }) => item.assetType === "gye";
@@ -80,4 +80,21 @@ export function sharedAssetTotals(records: FinanceRecord[]) {
     }
   }
   return totals;
+}
+
+export const paidInMonth = (payments: GyePayment[] | undefined, date: string) =>
+  Boolean(payments?.some((payment) => payment.date.slice(0, 7) === date.slice(0, 7)));
+
+/** One monthly payment into a running 계. The same month is never counted twice. */
+export function addGyePayment(asset: SharedAsset, date: string): SharedAsset {
+  const amount = asset.monthlyContribution;
+  if (!isGye(asset) || asset.closedAt || !amount || paidInMonth(asset.payments, date)) return asset;
+  return { ...asset, balance: (asset.balance ?? 0) + amount, payments: [...(asset.payments ?? []), { date, amount }] };
+}
+
+/** Undoes a payment recorded by mistake, taking its amount back out. */
+export function removeGyePayment(asset: SharedAsset, date: string): SharedAsset {
+  const payment = asset.payments?.find((item) => item.date === date);
+  if (!payment) return asset;
+  return { ...asset, balance: Math.max(0, (asset.balance ?? 0) - payment.amount), payments: asset.payments?.filter((item) => item !== payment) };
 }

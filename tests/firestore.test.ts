@@ -112,7 +112,7 @@ test("both allowed accounts share one ledger while their own records stay apart"
   const edited = await mine.sharedTransactions.get("rent");
   assert.equal(edited?.amount, 750_000);
   assert.equal(edited?.recordedBy, "한 사람");
-  await theirs.sharedAssets.upsert({ id: "gye", institution: "", accountName: "가족 계", assetType: "gye", balance: 2_400_000, monthlyContribution: 300_000, payoutAmount: 3_600_000, maturityDate: "2027-04-01" });
+  await theirs.sharedAssets.upsert({ id: "gye", institution: "", accountName: "가족 계", assetType: "gye", balance: 2_400_000, monthlyContribution: 300_000, payoutAmount: 3_600_000, maturityDate: "2027-04-01", payments: [{ date: "2026-12-01", amount: 300_000 }] });
   assert.equal((await mine.sharedAssets.get("gye"))?.payoutAmount, 3_600_000);
   assert.deepEqual(await mine.transactions.list(), []);
   await mine.transactions.upsert({ id: "own", type: "expense", category: "식비", amount: 1000, memo: "개인", date: "2026-12-01" });
@@ -128,7 +128,7 @@ test("the shared ledger rejects unlisted accounts and records outside its shape"
   await assertFails(getDocs(collection(stranger, "households/main/transactions")));
   await assertFails(setDoc(doc(stranger, "households/main/savingsAccounts/example"), asset));
   await assertFails(getDoc(doc(db, "households/other/transactions/example")));
-  for (const invalid of [{ ...asset, assetType: "deposit" }, { ...asset, payoutAmount: -1 }, { ...asset, extra: true }, { ...asset, id: "another" }]) {
+  for (const invalid of [{ ...asset, assetType: "deposit" }, { ...asset, payoutAmount: -1 }, { ...asset, extra: true }, { ...asset, payments: "no" }, { ...asset, id: "another" }]) {
     await assertFails(setDoc(doc(db, "households/main/savingsAccounts/example"), invalid));
   }
   for (const invalid of [{ ...transaction, type: "수입" }, { ...transaction, amount: -1 }, { ...transaction, workItemId: "task" }]) {

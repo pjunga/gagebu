@@ -364,7 +364,7 @@ service cloud.firestore {
           "institution", "accountName", "assetType", "principal", "balance",
           "monthlyContribution", "payoutAmount", "interestRate",
           "interestAmount", "startDate", "maturityDate", "closedAt", "memo",
-          "recordedBy"
+          "recordedBy", "payments"
         ])
         && validMetadata(data)
         && "id" in data
@@ -380,6 +380,7 @@ service cloud.firestore {
         && optionalMoney(data, "balance")
         && optionalMoney(data, "monthlyContribution")
         && optionalMoney(data, "payoutAmount")
+        && (!("payments" in data) || (data.payments is list && data.payments.size() <= 600))
         && optionalRate(data, "interestRate")
         && optionalMoney(data, "interestAmount")
         && optionalDate(data, "startDate")
