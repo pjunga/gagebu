@@ -65,6 +65,7 @@ test("a monthly 계 payment is recorded once a month, can be undone and survives
   assert.deepEqual([paid.balance, paid.payments], [130, [{ date: TODAY, amount: 30 }]]);
   assert.equal(addGyePayment(paid, "2026-12-31"), paid);
   assert.equal(addGyePayment(paid, "2027-01-02").balance, 160);
+  assert.deepEqual(addGyePayment(paid, "2026-11-24").payments?.map((payment) => payment.date), ["2026-11-24", TODAY]);
   const [record] = toFinanceRecords([], [paid], [], TODAY);
   assert.deepEqual(draftToSharedAsset(recordToDraft(record), "g", undefined, TODAY, paid).payments, paid.payments);
   assert.deepEqual([removeGyePayment(paid, TODAY).balance, removeGyePayment(paid, TODAY).payments], [100, []]);
