@@ -744,13 +744,15 @@ function DetailModal({
   shared: boolean;
   saving: boolean;
   error: string;
-  onPay: (record: FinanceRecord) => void;
+  onPay: (record: FinanceRecord, date: string) => void;
   onUnpay: (record: FinanceRecord, date: string) => void;
   onClose: () => void;
   onEdit: (record: FinanceRecord) => void;
   onDelete: (record: FinanceRecord) => void;
 }) {
   const dialogRef = useDialogFocus(Boolean(record), onClose);
+
+  const [payDate, setPayDate] = useState(currentDate);
 
   if (!record) return null;
   const gye = isGye(record);
@@ -812,9 +814,13 @@ function DetailModal({
                 </ul>
               ) : <p className="mt-1 text-sm text-faint">아직 기록한 납입이 없습니다.</p>}
               {record.status !== "closed" && (record.monthlyContribution ? (
-                <button type="button" disabled={saving || paidInMonth(record.payments, currentDate())} onClick={() => onPay(record)} className="mt-2 h-11 w-full rounded-full bg-primary text-sm font-semibold text-primary-ink hover:bg-primary-strong disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
-                  {paidInMonth(record.payments, currentDate()) ? "이번 달 납입 완료" : `이번 달 ${currency(record.monthlyContribution)} 납입`}
-                </button>
+                <div className="mt-2">
+                  <FieldLabel htmlFor="gye-pay-date">납입일</FieldLabel>
+                  <input id="gye-pay-date" type="date" value={payDate} max={currentDate()} onChange={(event) => setPayDate(event.target.value)} className={fieldClass} />
+                  <button type="button" disabled={saving || !payDate || payDate > currentDate() || paidInMonth(record.payments, payDate)} onClick={() => onPay(record, payDate)} className="mt-2 h-11 w-full rounded-full bg-primary text-sm font-semibold text-primary-ink hover:bg-primary-strong disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+                    {paidInMonth(record.payments, payDate) ? "이 달은 납입 완료" : `${currency(record.monthlyContribution)} 납입 기록`}
+                  </button>
+                </div>
               ) : <p className="mt-2 text-sm text-faint">수정에서 월 납입액을 적으면 납입을 기록할 수 있습니다.</p>)}
               <FormError message={error} />
             </section>
@@ -2143,7 +2149,7 @@ function Dashboard({ demo = false }: { demo?: boolean }) {
 
       {toast && <div role="status" aria-live="polite" className="fixed bottom-24 left-1/2 z-[70] flex -translate-x-1/2 items-center gap-2 whitespace-nowrap rounded-full bg-primary px-5 py-3 text-sm font-bold text-primary-ink shadow-xl shadow-black/20 lg:bottom-6"><Icon name="check" size={16} />{toast}</div>}
       <DetailModal record={records.find((item) => item.id === detailRecord?.id) ?? detailRecord} shared={shared} saving={saving} error={error}
-        onPay={(record) => updateGye(record, (asset) => addGyePayment(asset, currentDate()), "이번 달 납입을 기록했습니다.")}
+        onPay={(record, date) => updateGye(record, (asset) => addGyePayment(asset, date), "납입을 기록했습니다.")}
         onUnpay={(record, date) => updateGye(record, (asset) => removeGyePayment(asset, date), "납입 기록을 취소했습니다.")} onClose={() => setDetailRecord(null)} onEdit={openEdit} onDelete={(record) => { setDetailRecord(null); setDeleteRecord(record); }} />
       <DeleteDialog saving={saving} error={error} record={deleteRecord} shared={shared} onClose={() => { if (!saving) setDeleteRecord(null); }} onConfirm={handleDeleteConfirm} />
       <EntryModal error={error} open={entryOpen} initial={entryDraft} editingId={editingRecord?.id} shared={shared} workItems={displayedWorkItems} saving={saving} onClose={() => { if (!saving) { setEntryOpen(false); setEditingRecord(null); } }} onSave={handleSaveDraft} />

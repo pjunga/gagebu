@@ -89,7 +89,7 @@ export const paidInMonth = (payments: GyePayment[] | undefined, date: string) =>
 export function addGyePayment(asset: SharedAsset, date: string): SharedAsset {
   const amount = asset.monthlyContribution;
   if (!isGye(asset) || asset.closedAt || !amount || paidInMonth(asset.payments, date)) return asset;
-  return { ...asset, balance: (asset.balance ?? 0) + amount, payments: [...(asset.payments ?? []), { date, amount }] };
+  return { ...asset, balance: (asset.balance ?? 0) + amount, payments: [...(asset.payments ?? []), { date, amount }].sort((a, b) => a.date.localeCompare(b.date)) };
 }
 
 /** Undoes a payment recorded by mistake, taking its amount back out. */
